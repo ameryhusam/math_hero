@@ -1,0 +1,6 @@
+{
+  "name": "Pythagoras",
+  "description": "Offline multiplication speed competition and adaptive memory trainer with voice recognition.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

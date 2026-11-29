@@ -1,0 +1,294 @@
+package com.example
+
+import android.app.Application
+import com.example.data.PythagorasRepository
+import com.example.domain.GameMode
+import com.example.ui.PythagorasViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PythagorasViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun createViewModel(): PythagorasViewModel {
+        val repo = PythagorasRepository(InMemorySharedPreferences())
+        return PythagorasViewModel(Application(), repo).apply {
+            clockElapsedMs = { 1_000L }
+            updateAutoSubmitEnabled(false)
+        }
+    }
+
+    @Test
+    fun `stage 1 completes after 10 answers and rejects late submissions`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 10_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.startWrittenGame(GameMode.STAGE_1)
+        assertEquals(10, vm.writtenState.value.targetQuestions)
+        assertEquals(60, vm.writtenState.value.remainingSeconds)
+
+        repeat(10) {
+            fakeTimeMs += 1500L
+            val expected = vm.writtenState.value.currentQuestion.answer
+            expected.toString().forEach { ch -> vm.appendDigit(ch) }
+            vm.submitWrittenAnswer(usedVoice = false)
+        }
+
+        val finishedState = vm.writtenState.value
+        assertTrue(finishedState.isFinished)
+        assertEquals(10, finishedState.correctCount)
+        assertEquals(0, finishedState.wrongCount)
+        assertTrue(finishedState.result?.passed == true)
+
+        // Late submission after completion must be ignored
+        vm.appendDigit('5')
+        vm.submitWrittenAnswer(usedVoice = false)
+        assertEquals(10, vm.writtenState.value.correctCount)
+        assertEquals(10, vm.writtenState.value.attempts.size)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `stage 2 and stage 3 enforce 20 and 30 question limits in 60s`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 1_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.startWrittenGame(GameMode.STAGE_2)
+        assertEquals(20, vm.writtenState.value.targetQuestions)
+        assertEquals(60, vm.writtenState.value.remainingSeconds)
+        repeat(20) {
+            fakeTimeMs += 1000L
+            vm.submitVoiceAnswer(vm.writtenState.value.currentQuestion.answer)
+        }
+        assertTrue(vm.writtenState.value.isFinished)
+        assertEquals(20, vm.writtenState.value.correctCount)
+
+        vm.startWrittenGame(GameMode.STAGE_3)
+        assertEquals(30, vm.writtenState.value.targetQuestions)
+        assertEquals(60, vm.writtenState.value.remainingSeconds)
+        repeat(30) {
+            fakeTimeMs += 1000L
+            vm.submitVoiceAnswer(vm.writtenState.value.currentQuestion.answer)
+        }
+        assertTrue(vm.writtenState.value.isFinished)
+        assertEquals(30, vm.writtenState.value.correctCount)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `finishing stage 1 with blank answers does not grant qualification`() {
+        val vm = createViewModel()
+        vm.startWrittenGame(GameMode.STAGE_1)
+        vm.finishWrittenGame()
+
+        val result = vm.writtenState.value.result!!
+        assertFalse(result.passed)
+        assertEquals(0, result.accuracyPercent)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral challenge walks through 5 consecutive tables sequentially`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 5_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 3)
+        vm.startOralChallenge()
+
+        // Tables 3, 4, 5, 6, 7 (60 items total)
+        assertEquals(3, vm.oralState.value.currentTable)
+        assertEquals(1, vm.oralState.value.currentMultiplier)
+
+        repeat(60) { index ->
+            fakeTimeMs += 500L
+            val expectedTable = 3 + (index / 12)
+            val expectedMul = 1 + (index % 12)
+            assertEquals(expectedTable, vm.oralState.value.currentTable)
+            assertEquals(expectedMul, vm.oralState.value.currentMultiplier)
+            vm.submitOralStudentAnswer(expectedTable * expectedMul, usedVoice = true)
+        }
+
+        assertTrue(vm.oralState.value.isFinished)
+        assertEquals(60, vm.oralState.value.correctCount)
+        assertTrue(vm.oralState.value.result?.passed == true)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral grading marks correct only when solution matches and hides expected answer`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 5_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 4)
+        vm.startOralChallenge()
+
+        // Current fact is 4 x 1 = 4; submit wrong answer 9
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(9, usedVoice = false)
+        assertEquals(0, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
+        val fb = vm.oralState.value.lastSpokenFeedback.orEmpty()
+        assertFalse(fb.contains("4"))
+
+        // Next fact is 4 x 2 = 8; mark teacher wrong/hesitation
+        fakeTimeMs += 500L
+        vm.markOralFactWrong()
+        assertEquals(0, vm.oralState.value.correctCount)
+        assertEquals(2, vm.oralState.value.wrongCount)
+        assertFalse(vm.oralState.value.lastSpokenFeedback.orEmpty().contains("8"))
+
+        // Next fact is 4 x 3 = 12; submit exact correct answer 12
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(12, usedVoice = true)
+        assertEquals(1, vm.oralState.value.correctCount)
+        assertEquals(2, vm.oralState.value.wrongCount)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `balloon pop adapts speed dynamically and unlocks achievement badges`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 1_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.startBalloonGame()
+        val initialSpeed = vm.balloonState.value.speedMultiplier
+        assertEquals(1.0f, initialSpeed, 0.01f)
+
+        // Answer 15 balloons quickly via voice -> speed should increase, usedVoice=true, unlock BALLOON_HUNTER
+        repeat(15) {
+            fakeTimeMs += 800L
+            val active = vm.balloonState.value.activeBalloon!!
+            vm.submitBalloonAnswer(active.question.answer, usedVoice = true)
+        }
+        assertTrue(vm.balloonState.value.speedMultiplier > initialSpeed)
+        assertEquals(15, vm.balloonState.value.correctCount)
+        assertTrue(vm.balloonState.value.attempts.all { it.usedVoice })
+
+        // Wrong spoken answer reduces speed gently and never reveals the answer in hint
+        val highSpeed = vm.balloonState.value.speedMultiplier
+        val currentAns = vm.balloonState.value.activeBalloon!!.question.answer
+        vm.submitBalloonAnswer(currentAns + 1000, usedVoice = true)
+        assertTrue(vm.balloonState.value.speedMultiplier < highSpeed)
+        assertFalse(vm.balloonState.value.lastTrickHint.orEmpty().contains("=$currentAns"))
+
+        vm.finishBalloonGame()
+        assertTrue(vm.balloonState.value.isFinished)
+        val badges = vm.homeState.value.earnedBadges
+        assertTrue(com.example.domain.AchievementBadge.FIRST_STEP in badges)
+        assertTrue(com.example.domain.AchievementBadge.BALLOON_HUNTER in badges)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `custom stage config propagates to written game and qualification`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 1_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.updateStageConfig(stageNumber = 1, questionCount = 12, durationSeconds = 45)
+        vm.startWrittenGame(GameMode.STAGE_1)
+
+        assertEquals(12, vm.writtenState.value.targetQuestions)
+        assertEquals(45, vm.writtenState.value.remainingSeconds)
+        assertEquals(10, vm.writtenState.value.pageQuestions.size)
+
+        repeat(12) {
+            fakeTimeMs += 900L
+            vm.submitVoiceAnswer(vm.writtenState.value.currentQuestion.answer)
+        }
+
+        val finished = vm.writtenState.value
+        assertTrue(finished.isFinished)
+        assertEquals(12, finished.correctCount)
+        assertEquals(12, finished.result?.targetQuestions)
+        assertTrue(finished.result?.passed == true)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `ten-per-page sheet supports out-of-order slot selection and advances to page 2`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 2_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.startWrittenGame(GameMode.STAGE_2)
+        val initial = vm.writtenState.value
+        assertEquals(1, initial.pageNumber)
+        assertEquals(10, initial.pageQuestions.size)
+        assertEquals(0, initial.activeSlotInPage)
+
+        // Jump to slot 4 and answer it first
+        vm.selectSlotInPage(4)
+        assertEquals(4, vm.writtenState.value.activeSlotInPage)
+        fakeTimeMs += 800L
+        val slot4Answer = vm.writtenState.value.pageQuestions[4].answer
+        vm.submitVoiceAnswer(slot4Answer)
+
+        // Slot 4 is now answered; trying to re-select slot 4 must be ignored
+        val activeAfterSlot4 = vm.writtenState.value.activeSlotInPage
+        assertTrue(vm.writtenState.value.pageAttempts.containsKey(4))
+        vm.selectSlotInPage(4)
+        assertEquals(activeAfterSlot4, vm.writtenState.value.activeSlotInPage)
+
+        // Answer the remaining 9 slots on Page 1 -> should advance to Page 2
+        repeat(9) {
+            fakeTimeMs += 800L
+            vm.submitVoiceAnswer(vm.writtenState.value.currentQuestion.answer)
+        }
+
+        val page2State = vm.writtenState.value
+        assertFalse(page2State.isFinished)
+        assertEquals(2, page2State.pageNumber)
+        assertEquals(0, page2State.activeSlotInPage)
+        assertEquals(10, page2State.pageQuestions.size)
+        assertTrue(page2State.pageAttempts.isEmpty())
+        assertEquals(10, page2State.correctCount)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `stage 3 produces 30 unique facts across 3 pages without cross-page duplicates`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 1_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.startWrittenGame(GameMode.STAGE_3)
+        repeat(30) {
+            fakeTimeMs += 800L
+            vm.submitVoiceAnswer(vm.writtenState.value.currentQuestion.answer)
+        }
+
+        val finished = vm.writtenState.value
+        assertTrue(finished.isFinished)
+        assertEquals(30, finished.attempts.size)
+        val distinctKeys = finished.attempts.map { com.example.domain.canonicalFactKey(it.a, it.b) }.distinct()
+        assertEquals(30, distinctKeys.size)
+        vm.stopAllTimers()
+    }
+}

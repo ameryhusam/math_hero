@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Pythagoras</string>
+    <string name="subtitle_competition">مسابقة فيثاغورث لفرسان جدول الضرب</string>
+    <string name="student_name_label">اسم الطالب / الطالبة (اختياري)</string>
+    <string name="student_name_placeholder">مثال: أحمد محمد - الصف الرابع</string>
+    <string name="competition_rules_title">إعلان وشروط مسابقة فيثاغورث</string>
+    <string name="competition_announcement_body">الرياضيات هي مفتاح الذكاء، وجدول الضرب هو المحرك الأساسي لها؛ لذلك نسعى معاً لبناء عقول سريعة البديهة في مسابقة فيثاغورث للصف الرابع الأساسي مع إشراقة الأسبوع الأول من الفصل الدراسي الثاني.</string>
+    <string name="written_stage_header">أولاً: التحدي الكتابي (مرحلة السرعة)</string>
+    <string name="oral_stage_header">ثانياً: التحدي الشفهي (تسميع 5 جداول متتابعة)</string>
+    <string name="stage_1_title">المرحلة الأولى: 10 مسائل</string>
+    <string name="stage_1_desc">حل 10 مسائل كتابية في دقيقة واحدة (60 ثانية)</string>
+    <string name="stage_2_title">المرحلة الثانية: 20 مسألة</string>
+    <string name="stage_2_desc">حل 20 مسألة كتابية في دقيقة واحدة (60 ثانية)</string>
+    <string name="stage_3_title">المرحلة الثالثة: 30 مسألة</string>
+    <string name="stage_3_desc">حل 30 مسألة كتابية في دقيقة واحدة (60 ثانية)</string>
+    <string name="adaptive_mode_title">التدريب الذكي للأخطاء والبطء</string>
+    <string name="adaptive_mode_desc">يركّز تلقائياً على الجداول والمسائل البطيئة مع شرح وتبسيط الحفظ</string>
+    <string name="practice_mode_title">التدريب الحر المفتوح</string>
+    <string name="practice_mode_desc">عدد غير محدود من المسائل دون ضغط وقت</string>
+    <string name="oral_mode_title">التحدي الشفهي (5 جداول / دقيقة)</string>
+    <string name="oral_mode_desc">تسميع خمسة جداول متتابعة شفهياً أو بتقييم المعلم خلال 60 ثانية</string>
+    <string name="nav_analytics">خريطة السرعة والتبسيط</string>
+    <string name="nav_history">سجل النتائج والتكريم</string>
+    <string name="nav_settings">إعدادات المسابقة</string>
+    <string name="voice_hint_idle">اضغط الميكروفون للإجابة صوتياً</string>
+    <string name="voice_hint_listening">جارٍ الاستماع… انطق الناتج</string>
+    <string name="voice_permission_rationale">نحتاج إذن الميكروفون للاستماع إلى إجابتك الشفهية وحساب سرعتك</string>
+    <string name="btn_submit">تأكيد</string>
+    <string name="btn_clear">مسح</string>
+    <string name="btn_back">رجوع</string>
+    <string name="btn_trick">كيف أتذكرها؟</string>
+    <string name="btn_next_question">المسألة التالية</string>
+</resources>
