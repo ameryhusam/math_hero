@@ -278,6 +278,7 @@ data class SessionResult(
     val passed: Boolean,
     val timestampMs: Long,
     val delayedFacts: List<DelayedFactReview> = emptyList(),
+    val elapsedTimeSec: Float? = null,
 )
 
 enum class KnightRank(val title: String, val minXp: Int, val nextXp: Int?) {
