@@ -37,16 +37,34 @@ class OralQuestionDeck(
         }
 
         val (a, b) = remaining.removeAt(0)
-        val reverse = a != b && random.nextBoolean()
-        return if (reverse) {
-            MultiplicationQuestion(a = b, b = a, reason = QuestionReason.STAGE_RANDOM)
-        } else {
-            MultiplicationQuestion(a = a, b = b, reason = QuestionReason.STAGE_RANDOM)
-        }
+        return MultiplicationQuestion(a = a, b = b, reason = QuestionReason.STAGE_RANDOM)
     }
 
-    private fun createShuffledDeck(): MutableList<Pair<Int, Int>> =
-        (1..12).flatMap { a -> (a..12).map { b -> a to b } }
-            .shuffled(random)
-            .toMutableList()
+    private fun createShuffledDeck(): MutableList<Pair<Int, Int>> {
+        // A randomized round-robin orientation gives every table 6 or 7
+        // appearances as the first factor, while preserving all 78 unique facts.
+        val ring = (1..12).shuffled(random)
+        val position = IntArray(13)
+        ring.forEachIndexed { index, table -> position[table] = index }
+
+        val orientedFacts = (1..12).flatMap { a ->
+            (a..12).map { b ->
+                if (a == b) {
+                    a to b
+                } else {
+                    val from = position[a]
+                    val to = position[b]
+                    val distance = (to - from + 12) % 12
+                    val first = when {
+                        distance in 1..5 -> a
+                        distance in 7..11 -> b
+                        from < 6 -> a
+                        else -> b
+                    }
+                    if (first == a) a to b else b to a
+                }
+            }
+        }
+        return orientedFacts.shuffled(random).toMutableList()
+    }
 }
