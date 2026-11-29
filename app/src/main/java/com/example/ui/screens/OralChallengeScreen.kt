@@ -417,7 +417,7 @@ fun OralChallengeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "التقدم: ${state.completedFacts} / ${state.totalFacts} • ✓ ${state.correctCount}  ✗ ${state.wrongCount}",
+                            text = if (state.isBonusRound) "الإجابات: ${state.completedFacts} • ✓ ${state.correctCount}  ✗ ${state.wrongCount}" else "التقدم: ${state.completedFacts} / ${state.totalFacts} • ✓ ${state.correctCount}  ✗ ${state.wrongCount}",
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
