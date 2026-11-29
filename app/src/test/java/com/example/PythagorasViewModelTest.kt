@@ -150,6 +150,15 @@ class PythagorasViewModelTest {
         vm.submitOralStudentAnswer(0, usedVoice = true)
         assertEquals(1, vm.oralState.value.wrongCount)
         assertEquals(61, vm.oralState.value.attempts.size)
+        // A recognized but incorrect spoken answer is recorded, but the same fact remains active.
+        assertEquals(firstRandom.first, vm.oralState.value.currentTable)
+        assertEquals(firstRandom.second, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(firstRandom.first * firstRandom.second, usedVoice = true)
+        assertEquals(62, vm.oralState.value.attempts.size)
+        assertEquals(61, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
 
         val secondRandom = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
         assertTrue(secondRandom.first in 1..12)
@@ -162,22 +171,48 @@ class PythagorasViewModelTest {
 
         fakeTimeMs += 500L
         vm.submitOralStudentAnswer(secondRandom.first * secondRandom.second, usedVoice = true)
-        assertEquals(62, vm.oralState.value.attempts.size)
-        assertEquals(61, vm.oralState.value.correctCount)
+        assertEquals(63, vm.oralState.value.attempts.size)
+        assertEquals(62, vm.oralState.value.correctCount)
         assertEquals(1, vm.oralState.value.wrongCount)
         assertFalse(vm.oralState.value.isFinished)
 
         // The one-minute timer, not the 60-fact opening phase, ends the challenge.
         vm.finishOralChallenge()
         assertTrue(vm.oralState.value.isFinished)
-        assertEquals(62, vm.oralState.value.result?.answeredCount)
+        assertEquals(63, vm.oralState.value.result?.answeredCount)
         assertEquals(98, vm.oralState.value.result?.accuracyPercent)
         assertTrue(vm.oralState.value.result?.passed == true)
-        // 62 answers at 500 ms each span 31 seconds.
-        assertEquals(31f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
+        // 63 attempts at 500 ms each span 31.5 seconds.
+        assertEquals(31.5f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
         vm.stopAllTimers()
     }
 
+
+    @Test
+    fun `oral voice wrong answer retries same fact and correct answer advances`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 2_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+        vm.prepareOralChallenge(startTable = 6)
+        vm.startOralChallenge()
+
+        val firstFact = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        fakeTimeMs += 700L
+        vm.recordOralVoiceAnswer(999)
+
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(firstFact.first, vm.oralState.value.currentTable)
+        assertEquals(firstFact.second, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 700L
+        vm.recordOralVoiceAnswer(firstFact.first * firstFact.second)
+
+        assertEquals(1, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(2, vm.oralState.value.attempts.size)
+        assertEquals(firstFact.second + 1, vm.oralState.value.currentMultiplier)
+        vm.stopAllTimers()
+    }
 
     @Test
     fun `oral challenge accepts just before deadline and rejects at and after deadline`() {
