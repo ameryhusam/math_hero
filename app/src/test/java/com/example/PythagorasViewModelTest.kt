@@ -114,15 +114,17 @@ class PythagorasViewModelTest {
     }
 
     @Test
-    fun `oral challenge walks through 5 consecutive tables sequentially`() {
+    fun `oral challenge switches to random tables after 60 sequential facts and continues`() {
         val vm = createViewModel()
         var fakeTimeMs = 5_000L
         vm.clockElapsedMs = { fakeTimeMs }
+        val randomFacts = listOf(12 to 12, 1 to 1).iterator()
+        vm.oralRandomFact = { randomFacts.next() }
 
         vm.prepareOralChallenge(startTable = 3)
         vm.startOralChallenge()
 
-        // Tables 3, 4, 5, 6, 7 (60 items total)
+        // Opening phase: tables 3, 4, 5, 6, 7 in order (60 facts).
         assertEquals(3, vm.oralState.value.currentTable)
         assertEquals(1, vm.oralState.value.currentMultiplier)
 
@@ -135,12 +137,33 @@ class PythagorasViewModelTest {
             vm.submitOralStudentAnswer(expectedTable * expectedMul, usedVoice = true)
         }
 
+        assertFalse(vm.oralState.value.isFinished)
+        assertTrue(vm.oralState.value.isBonusRound)
+        assertEquals(60, vm.oralState.value.completedFacts)
+        // Random phase must include any table from 1 through 12, not just the opening range.
+        assertEquals(12, vm.oralState.value.currentTable)
+        assertEquals(12, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(144, usedVoice = true)
+        assertEquals(61, vm.oralState.value.attempts.size)
+        assertEquals(1, vm.oralState.value.currentTable)
+        assertEquals(1, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(1, usedVoice = true)
+        assertEquals(62, vm.oralState.value.attempts.size)
+        assertEquals(62, vm.oralState.value.correctCount)
+        assertFalse(vm.oralState.value.isFinished)
+
+        // The one-minute timer, not the 60-fact opening phase, ends the challenge.
+        vm.finishOralChallenge()
         assertTrue(vm.oralState.value.isFinished)
-        assertEquals(60, vm.oralState.value.correctCount)
+        assertEquals(62, vm.oralState.value.result?.answeredCount)
+        assertEquals(100, vm.oralState.value.result?.accuracyPercent)
         assertTrue(vm.oralState.value.result?.passed == true)
-        // 60 answers at 500 ms each span 30 seconds; duration must not
-        // collapse to only the final question's response time.
-        assertEquals(30f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
+        // 62 answers at 500 ms each span 31 seconds.
+        assertEquals(31f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
         vm.stopAllTimers()
     }
 
