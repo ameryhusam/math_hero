@@ -68,6 +68,7 @@ import com.example.domain.AchievementBadge
 import com.example.domain.AppUserMode
 import com.example.domain.DailyProgressRecord
 import com.example.ui.HomeUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.components.TableMasteryVisualizationCard
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
@@ -120,8 +121,8 @@ fun ProgressDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.RocketLaunch, contentDescription = null, tint = RoyalSapphire, modifier = Modifier.size(26.dp))
-                            Spacer(Modifier.width(8.dp))
+                            MathHeroMascot(size = 48.dp)
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "خريطة الإتقان والنتائج",
                                 style = MaterialTheme.typography.titleLarge,
