@@ -20,6 +20,9 @@ class AdaptiveQuestionEngine(
         excludeTableOne: Boolean = true,
         excludeKeys: Set<String> = emptySet(),
     ): MultiplicationQuestion {
+        require(focusTable == null || focusTable in 1..12) {
+            "focusTable must be null or between 1 and 12"
+        }
         // The table-one preference is a training setting, not a competition rule.
         // Timed stages must preserve the full 1..12 curriculum even when training
         // sessions are configured to skip the easiest table.
@@ -352,19 +355,23 @@ class AdaptiveQuestionEngine(
     }
 
     fun generateCandidateAnswers(a: Int, b: Int, count: Int = 4): List<Int> {
+        require(a in 1..12 && b in 1..12) { "Question factors must be between 1 and 12" }
+        if (count <= 0) return emptyList()
+        val targetCount = count.coerceAtMost(144)
         val correct = a * b
         val candidates = linkedSetOf(correct)
         val nearbyOffsets = listOf(a, -a, b, -b, 1, -1, 2, -2, 10, -10)
         for (offset in nearbyOffsets.shuffled(random)) {
-            if (candidates.size >= count) break
+            if (candidates.size >= targetCount) break
             val candidate = correct + offset
             if (candidate in 1..144) {
                 candidates.add(candidate)
             }
         }
-        while (candidates.size < count) {
-            val fallback = (correct + random.nextInt(-8, 9)).coerceIn(1, 144)
-            candidates.add(fallback)
+        // Draw from the full valid answer domain so even unusually large requested
+        // option counts terminate instead of getting trapped in a narrow +/-8 range.
+        while (candidates.size < targetCount) {
+            candidates.add(random.nextInt(1, 145))
         }
         return candidates.toList().shuffled(random)
     }
