@@ -201,6 +201,8 @@ class PythagorasViewModelTest {
         assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
 
         vm.finishOralChallenge()
+        fakeTimeMs += 1L
+        vm.submitOralStudentAnswer(8, usedVoice = false)
         vm.markOralFactWrong()
         assertEquals(1, vm.repository.getSessionResults().size)
         assertEquals(1, vm.oralState.value.result?.answeredCount)
