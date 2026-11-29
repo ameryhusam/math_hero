@@ -178,6 +178,53 @@ class PythagorasViewModelTest {
         vm.stopAllTimers()
     }
 
+
+    @Test
+    fun `oral challenge accepts just before deadline and rejects at and after deadline`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 10_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 2)
+        vm.startOralChallenge()
+
+        fakeTimeMs += 59_999L
+        vm.submitOralStudentAnswer(2, usedVoice = false)
+        assertEquals(1, vm.oralState.value.attempts.size)
+        assertFalse(vm.oralState.value.isFinished)
+
+        fakeTimeMs += 1L
+        vm.recordOralVoiceAnswer(6)
+        assertTrue(vm.oralState.value.isFinished)
+        assertEquals(1, vm.oralState.value.attempts.size)
+        assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
+
+        vm.finishOralChallenge()
+        vm.markOralFactWrong()
+        assertEquals(1, vm.repository.getSessionResults().size)
+        assertEquals(1, vm.oralState.value.result?.answeredCount)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral teacher wrong mark at deadline is not counted as an attempt`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 20_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 5)
+        vm.startOralChallenge()
+        fakeTimeMs += 60_000L
+
+        vm.markOralFactWrong()
+
+        assertTrue(vm.oralState.value.isFinished)
+        assertTrue(vm.oralState.value.attempts.isEmpty())
+        assertEquals(0, vm.oralState.value.result?.answeredCount)
+        assertTrue(vm.repository.getSessionResults().isEmpty())
+        vm.stopAllTimers()
+    }
+
     @Test
     fun `oral grading marks correct only when solution matches and hides expected answer`() {
         val vm = createViewModel()
