@@ -402,13 +402,15 @@ fun OralChallengeScreen(
                         }
                     }
 
-                    LinearProgressIndicator(
-                        progress = { (state.completedFacts.toFloat() / state.totalFacts).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                    )
+                    if (!state.isBonusRound) {
+                        LinearProgressIndicator(
+                            progress = { (state.completedFacts.toFloat() / state.totalFacts).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
