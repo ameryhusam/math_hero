@@ -5,6 +5,7 @@ import com.example.domain.AdaptiveQuestionEngine
 import com.example.domain.FactStat
 import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
+import com.example.domain.OralQuestionDeck
 import com.example.domain.SpokenNumberParser
 import com.example.domain.canonicalFactKey
 import org.junit.Assert.assertEquals
@@ -345,4 +346,33 @@ class PythagorasDomainTest {
         )
         assertEquals(100, report.achievementPercent)
     }
+    @Test
+    fun `oral question deck covers all 78 unique facts evenly before repeating`() {
+        val deck = OralQuestionDeck(Random(2026))
+        val questions = mutableListOf<com.example.domain.MultiplicationQuestion>()
+        repeat(78) {
+            questions += deck.next(questions.lastOrNull())
+        }
+
+        val canonicalKeys = questions.map { canonicalFactKey(it.a, it.b) }
+        assertEquals("A complete cycle must contain each unique fact exactly once", 78, canonicalKeys.distinct().size)
+
+        val operandOccurrences = (1..12).associateWith { factor ->
+            questions.count { it.a == factor || it.b == factor }
+        }
+        (1..12).forEach { factor ->
+            assertEquals("Each table must participate in exactly 12 unique facts", 12, operandOccurrences[factor])
+        }
+
+        val lastQuestion = questions.last()
+        val firstQuestionOfNextCycle = deck.next(lastQuestion)
+        assertTrue(firstQuestionOfNextCycle.a in 1..12)
+        assertTrue(firstQuestionOfNextCycle.b in 1..12)
+        assertFalse(
+            "A new cycle must not repeat the previous cycle's final fact immediately",
+            canonicalFactKey(lastQuestion.a, lastQuestion.b) ==
+                canonicalFactKey(firstQuestionOfNextCycle.a, firstQuestionOfNextCycle.b),
+        )
+    }
+
 }
