@@ -161,7 +161,7 @@ class VoiceAnswerManager(
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "يرجى السماح بإذن الميكروفون."
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                            "التعرف الصوتي يحتاج حزمة اللغة العربية دون إنترنت أو اتصالاً."
+                            "تعذّر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت أو تثبيت حزمة اللغة " + _language.value.label + "."
                         else -> "تعذّر التعرف على الصوت، جارٍ إعادة الاستماع…"
                     }
                     _voiceState.value = VoiceUiState.Error(message)
