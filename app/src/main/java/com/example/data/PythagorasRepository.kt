@@ -240,6 +240,7 @@ class PythagorasRepository(
                     passed = parts[12].toBooleanStrictOrNull() ?: false,
                     timestampMs = parts[13].toLong(),
                     delayedFacts = delayedFacts,
+                    elapsedTimeSec = parts.getOrNull(15)?.toFloatOrNull(),
                 )
             }
         }.getOrDefault(emptyList())
@@ -340,6 +341,7 @@ class PythagorasRepository(
                 item.passed.toString(),
                 item.timestampMs.toString(),
                 delayedSerialized,
+                item.elapsedTimeSec?.toString() ?: "",
             ).joinToString(FIELD_SEP)
         }
 
@@ -441,6 +443,14 @@ class PythagorasRepository(
             val target = targetOverride ?: mode.targetQuestions
                 ?: return (correctCount * 100 / answeredCount) >= passThresholdPercent
             val minRequiredCorrect = ceil(target * passThresholdPercent / 100.0).toInt()
+
+            // The oral challenge is time-based: retain the minimum volume needed
+            // to make the 60-question target meaningful, then judge accuracy over
+            // every answer actually submitted (including answers beyond 60).
+            if (mode == GameMode.ORAL_CHALLENGE) {
+                return answeredCount >= minRequiredCorrect &&
+                    (correctCount * 100 / answeredCount) >= passThresholdPercent
+            }
             return answeredCount >= minRequiredCorrect && correctCount >= minRequiredCorrect
         }
     }

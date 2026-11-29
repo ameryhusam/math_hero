@@ -398,7 +398,6 @@ private fun PythagorasNavHost(
                 onStartOral = viewModel::startOralChallenge,
                 onTeacherMarkWrong = viewModel::markOralFactWrong,
                 onVoiceAnswer = viewModel::recordOralVoiceAnswer,
-                onOralTypedAnswer = { typed -> viewModel.submitOralStudentAnswer(typed, usedVoice = false) },
                 onFinishEarly = viewModel::finishOralChallenge,
                 onExit = {
                     viewModel.stopAllTimers()

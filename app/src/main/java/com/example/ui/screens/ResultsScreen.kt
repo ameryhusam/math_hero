@@ -450,6 +450,14 @@ private fun LatestResultHeroCard(
                 )
             }
 
+            if (result.mode == GameMode.ORAL_CHALLENGE && result.answeredCount > 60 && (result.elapsedTimeSec ?: 0f) > 0f) {
+                Text(
+                    text = String.format(Locale.US, "معدل الإنجاز: %.1f مسألة/دقيقة", result.answeredCount * 60f / (result.elapsedTimeSec ?: 1f)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ChampionshipGold,
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

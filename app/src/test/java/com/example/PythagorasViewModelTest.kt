@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import com.example.data.PythagorasRepository
 import com.example.domain.GameMode
+import com.example.domain.canonicalFactKey
+import kotlin.random.Random
 import com.example.ui.PythagorasViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,8 +16,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.junit.Test
 
+@RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class PythagorasViewModelTest {
 
@@ -111,15 +116,16 @@ class PythagorasViewModelTest {
     }
 
     @Test
-    fun `oral challenge walks through 5 consecutive tables sequentially`() {
+    fun `oral challenge switches to random tables after 60 sequential facts and continues`() {
         val vm = createViewModel()
         var fakeTimeMs = 5_000L
         vm.clockElapsedMs = { fakeTimeMs }
+        vm.oralQuestionDeck = com.example.domain.OralQuestionDeck(Random(2026))
 
         vm.prepareOralChallenge(startTable = 3)
         vm.startOralChallenge()
 
-        // Tables 3, 4, 5, 6, 7 (60 items total)
+        // Opening phase: tables 3, 4, 5, 6, 7 in order (60 facts).
         assertEquals(3, vm.oralState.value.currentTable)
         assertEquals(1, vm.oralState.value.currentMultiplier)
 
@@ -132,9 +138,148 @@ class PythagorasViewModelTest {
             vm.submitOralStudentAnswer(expectedTable * expectedMul, usedVoice = true)
         }
 
+        assertFalse(vm.oralState.value.isFinished)
+        assertTrue(vm.oralState.value.isBonusRound)
+        assertEquals(60, vm.oralState.value.completedFacts)
+        // Random phase draws valid facts across the complete 1..12 matrix.
+        val firstRandom = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        assertTrue(firstRandom.first in 1..12)
+        assertTrue(firstRandom.second in 1..12)
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(0, usedVoice = true)
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(61, vm.oralState.value.attempts.size)
+        // A recognized but incorrect spoken answer is recorded, but the same fact remains active.
+        assertEquals(firstRandom.first, vm.oralState.value.currentTable)
+        assertEquals(firstRandom.second, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(firstRandom.first * firstRandom.second, usedVoice = true)
+        assertEquals(62, vm.oralState.value.attempts.size)
+        assertEquals(61, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
+
+        val secondRandom = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        assertTrue(secondRandom.first in 1..12)
+        assertTrue(secondRandom.second in 1..12)
+        assertFalse(
+            "The shuffled bonus deck must not repeat a multiplication fact within one cycle",
+            canonicalFactKey(firstRandom.first, firstRandom.second) ==
+                canonicalFactKey(secondRandom.first, secondRandom.second),
+        )
+
+        fakeTimeMs += 500L
+        vm.submitOralStudentAnswer(secondRandom.first * secondRandom.second, usedVoice = true)
+        assertEquals(63, vm.oralState.value.attempts.size)
+        assertEquals(62, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertFalse(vm.oralState.value.isFinished)
+
+        // The one-minute timer, not the 60-fact opening phase, ends the challenge.
+        vm.finishOralChallenge()
         assertTrue(vm.oralState.value.isFinished)
-        assertEquals(60, vm.oralState.value.correctCount)
+        assertEquals(63, vm.oralState.value.result?.answeredCount)
+        assertEquals(98, vm.oralState.value.result?.accuracyPercent)
         assertTrue(vm.oralState.value.result?.passed == true)
+        // 63 attempts at 500 ms each span 31.5 seconds.
+        assertEquals(31.5f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
+        vm.stopAllTimers()
+    }
+
+
+    @Test
+    fun `oral voice wrong answer retries same fact and correct answer advances`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 2_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+        vm.prepareOralChallenge(startTable = 6)
+        vm.startOralChallenge()
+
+        val firstFact = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        fakeTimeMs += 700L
+        vm.recordOralVoiceAnswer(999)
+
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(0, vm.oralState.value.completedFacts)
+        assertEquals(firstFact.first, vm.oralState.value.currentTable)
+        assertEquals(firstFact.second, vm.oralState.value.currentMultiplier)
+
+        fakeTimeMs += 700L
+        vm.recordOralVoiceAnswer(firstFact.first * firstFact.second)
+
+        assertEquals(1, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(2, vm.oralState.value.attempts.size)
+        assertEquals(1, vm.oralState.value.completedFacts)
+        assertEquals(firstFact.second + 1, vm.oralState.value.currentMultiplier)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral challenge accepts just before deadline and rejects at and after deadline`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 10_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 2)
+        vm.startOralChallenge()
+
+        fakeTimeMs += 59_999L
+        vm.submitOralStudentAnswer(2, usedVoice = false)
+        assertEquals(1, vm.oralState.value.attempts.size)
+        assertFalse(vm.oralState.value.isFinished)
+
+        fakeTimeMs += 1L
+        vm.recordOralVoiceAnswer(6)
+        assertTrue(vm.oralState.value.isFinished)
+        assertEquals(0, vm.oralState.value.remainingSeconds)
+        assertEquals(1, vm.oralState.value.attempts.size)
+        assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
+
+        vm.finishOralChallenge()
+        fakeTimeMs += 1L
+        vm.submitOralStudentAnswer(8, usedVoice = false)
+        vm.markOralFactWrong()
+        assertEquals(1, vm.repository.getSessionResults().size)
+        assertEquals(1, vm.oralState.value.result?.answeredCount)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral result duration is capped when finalization is dispatched late`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 30_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 2)
+        vm.startOralChallenge()
+        fakeTimeMs += 60_500L
+
+        vm.finishOralChallenge()
+
+        assertTrue(vm.oralState.value.isFinished)
+        assertEquals(0, vm.oralState.value.remainingSeconds)
+        assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
+        vm.stopAllTimers()
+    }
+
+    @Test
+    fun `oral teacher wrong mark at deadline is not counted as an attempt`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 20_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 5)
+        vm.startOralChallenge()
+        fakeTimeMs += 60_000L
+
+        vm.markOralFactWrong()
+
+        assertTrue(vm.oralState.value.isFinished)
+        assertTrue(vm.oralState.value.attempts.isEmpty())
+        assertEquals(0, vm.oralState.value.result?.answeredCount)
+        assertTrue(vm.repository.getSessionResults().isEmpty())
         vm.stopAllTimers()
     }
 
@@ -177,7 +322,31 @@ class PythagorasViewModelTest {
         vm.clockElapsedMs = { fakeTimeMs }
 
         vm.startBalloonGame()
+
+        // Capture the initial game speed before advancing the simulation ticks.
         val initialSpeed = vm.balloonState.value.speedMultiplier
+
+        // Visible balloons must never share the same numeric result.
+        repeat(90) {
+            vm.tickBalloons()
+            val visibleResults = vm.balloonState.value.balloons.map { it.question.answer }
+            assertEquals(visibleResults.size, visibleResults.distinct().size)
+        }
+
+        val initialVisible = vm.balloonState.value.balloons
+        if (initialVisible.size > 1) {
+            val nonActive = initialVisible.first { it.id != vm.balloonState.value.activeBalloon?.id }
+            vm.submitBalloonAnswer(nonActive.question.answer, usedVoice = true)
+            val matchedAttempt = vm.balloonState.value.attempts.last()
+            assertEquals(
+                nonActive.question.key,
+                com.example.domain.canonicalFactKey(matchedAttempt.a, matchedAttempt.b),
+            )
+            assertTrue(matchedAttempt.isCorrect)
+            val remainingResults = vm.balloonState.value.balloons.map { it.question.answer }
+            assertEquals(remainingResults.size, remainingResults.distinct().size)
+        }
+
         assertEquals(1.0f, initialSpeed, 0.01f)
 
         // Answer 15 balloons quickly via voice -> speed should increase, usedVoice=true, unlock BALLOON_HUNTER

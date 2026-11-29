@@ -90,7 +90,7 @@ enum class GameMode(
     ),
     ORAL_CHALLENGE(
         id = "oral_challenge",
-        arabicTitle = "التحدي الشفهي النهائي (5 جداول متتابعة)",
+        arabicTitle = "التحدي الشفهي النهائي (5 جداول ثم أسئلة عشوائية)",
         targetQuestions = 60,
         durationSeconds = 60,
         isOralFirstTrack = true,
@@ -278,6 +278,7 @@ data class SessionResult(
     val passed: Boolean,
     val timestampMs: Long,
     val delayedFacts: List<DelayedFactReview> = emptyList(),
+    val elapsedTimeSec: Float? = null,
 )
 
 enum class KnightRank(val title: String, val minXp: Int, val nextXp: Int?) {

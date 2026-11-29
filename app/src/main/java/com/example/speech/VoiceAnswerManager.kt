@@ -29,6 +29,8 @@ class VoiceAnswerManager(
 ) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
+    private val sessionGuard = RecognitionSessionGuard()
+    private var activeSessionId = 0L
     private var currentExpectedAnswer: Int? = null
     private var onNumberMatched: ((Int, String) -> Unit)? = null
     private var utteranceConsumed = false
@@ -50,8 +52,9 @@ class VoiceAnswerManager(
             SpeechLanguage.ARABIC
         }
         if (continuousMode) {
-            runCatching { recognizer?.cancel() }
-            launchSpeechRecognizerIntent()
+            activeSessionId = sessionGuard.begin()
+            resetRecognizer()
+            launchSpeechRecognizerIntent(activeSessionId)
         }
     }
 
@@ -70,13 +73,15 @@ class VoiceAnswerManager(
         currentExpectedAnswer = expectedAnswer
         onNumberMatched = onMatch
         continuousMode = continuous
-
-        launchSpeechRecognizerIntent()
+        activeSessionId = sessionGuard.begin()
+        resetRecognizer()
+        launchSpeechRecognizerIntent(activeSessionId)
     }
 
-    private fun launchSpeechRecognizerIntent() {
+    private fun launchSpeechRecognizerIntent(sessionId: Long = activeSessionId) {
+        if (!sessionGuard.isCurrent(sessionId)) return
         runCatching {
-            ensureRecognizer()
+            ensureRecognizer(sessionId)
             utteranceConsumed = false
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
@@ -86,9 +91,12 @@ class VoiceAnswerManager(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, _language.value.bcp47)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 450L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 350L)
+                // Allow the recognition provider to use its online Arabic/English model
+                // when an offline language pack is not installed.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                // Leave enough silence for compound Arabic number phrases (e.g. "ستة وخمسون").
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
             }
             _voiceState.value = VoiceUiState.Listening()
             recognizer?.startListening(intent)
@@ -103,34 +111,39 @@ class VoiceAnswerManager(
 
     fun stopListening() {
         continuousMode = false
-        runCatching {
-            recognizer?.stopListening()
-        }
+        sessionGuard.invalidate()
+        runCatching { recognizer?.stopListening() }
+        resetRecognizer()
         _voiceState.value = VoiceUiState.Idle
     }
 
     fun cancel() {
         continuousMode = false
-        runCatching {
-            recognizer?.cancel()
-        }
+        sessionGuard.invalidate()
+        resetRecognizer()
         _voiceState.value = VoiceUiState.Idle
     }
 
     fun destroy() {
         continuousMode = false
-        runCatching {
-            recognizer?.destroy()
-        }
-        recognizer = null
+        sessionGuard.invalidate()
+        resetRecognizer()
         _voiceState.value = VoiceUiState.Idle
     }
 
-    private fun ensureRecognizer() {
+    private fun resetRecognizer() {
+        runCatching { recognizer?.cancel() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+    }
+
+    private fun ensureRecognizer(sessionId: Long) {
         if (recognizer != null) return
         recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).apply {
             setRecognitionListener(object : RecognitionListener {
+                private fun isActive(): Boolean = sessionGuard.isCurrent(sessionId)
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (!isActive()) return
                     _voiceState.value = VoiceUiState.Listening()
                 }
 
@@ -143,6 +156,7 @@ class VoiceAnswerManager(
                 override fun onEndOfSpeech() = Unit
 
                 override fun onError(error: Int) {
+                    if (!isActive()) return
                     val message = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH -> "لم نسمع رقماً واضحاً، انطق الناتج مجدداً."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "انطق الناتج الآن…"
@@ -150,7 +164,7 @@ class VoiceAnswerManager(
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "يرجى السماح بإذن الميكروفون."
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                            "التعرف الصوتي يحتاج حزمة اللغة العربية دون إنترنت أو اتصالاً."
+                            "تعذّر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت أو تثبيت حزمة اللغة " + _language.value.label + "."
                         else -> "تعذّر التعرف على الصوت، جارٍ إعادة الاستماع…"
                     }
                     _voiceState.value = VoiceUiState.Error(message)
@@ -161,11 +175,12 @@ class VoiceAnswerManager(
                         if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                             runCatching { recognizer?.cancel() }
                         }
-                        launchSpeechRecognizerIntent()
+                        launchSpeechRecognizerIntent(sessionId)
                     }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (!isActive()) return
                     val matches = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.toList()
@@ -184,11 +199,12 @@ class VoiceAnswerManager(
                         }
                     }
                     if (continuousMode) {
-                        launchSpeechRecognizerIntent()
+                        launchSpeechRecognizerIntent(sessionId)
                     }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (!isActive()) return
                     val matches = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.toList()

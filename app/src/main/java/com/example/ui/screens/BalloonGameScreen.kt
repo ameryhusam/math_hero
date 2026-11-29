@@ -140,10 +140,11 @@ fun BalloonGameScreen(
         }
     }
 
+    // The spoken result is matched against every currently visible balloon in the ViewModel.
     val startVoiceLoop = remember(voiceManager, onVoiceAnswer) {
-        { expected: Int? ->
+        {
             voiceManager.startListening(
-                expectedAnswer = expected,
+                expectedAnswer = null,
                 continuous = true,
             ) { spoken, _ ->
                 onVoiceAnswer(spoken)
@@ -156,7 +157,7 @@ fun BalloonGameScreen(
     ) { granted ->
         if (granted) {
             permissionDenied = false
-            startVoiceLoop(state.activeBalloon?.question?.answer)
+            startVoiceLoop()
         } else {
             permissionDenied = true
         }
@@ -171,7 +172,7 @@ fun BalloonGameScreen(
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
                 permissionDenied = false
-                startVoiceLoop(state.activeBalloon?.question?.answer)
+                startVoiceLoop()
             } else {
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
@@ -199,7 +200,7 @@ fun BalloonGameScreen(
 
     LaunchedEffect(state.activeBalloon?.id) {
         if (!state.isFinished) {
-            voiceManager.updateExpectedAnswer(state.activeBalloon?.question?.answer)
+            voiceManager.updateExpectedAnswer(null)
         }
     }
 
@@ -208,9 +209,6 @@ fun BalloonGameScreen(
         onExit()
     }
 
-    val formatNum: (Int) -> String = { n ->
-        if (arabicNumeralsEnabled) toArabicDigits(n.toString()) else n.toString()
-    }
     val totalAnswered = state.correctCount + state.wrongCount
     val accuracyPct = if (totalAnswered > 0) (state.correctCount * 100) / totalAnswered else 100
 
@@ -463,8 +461,10 @@ fun BalloonGameScreen(
 
                 // Voice-Only Control Dock (No typing, no multiple-choice selection)
                 VoiceOnlyBalloonDock(
-                    activeEquation = state.activeBalloon?.let {
-                        "${formatNum(it.question.a)} × ${formatNum(it.question.b)} = ؟"
+                    activeEquation = if (state.balloons.isNotEmpty()) {
+                        "انطق ناتج أي بالونة ظاهرة"
+                    } else {
+                        null
                     },
                     voiceState = voiceState,
                     languageLabel = voiceLang.label,
@@ -479,7 +479,7 @@ fun BalloonGameScreen(
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasPerm) {
                                 permissionDenied = false
-                                startVoiceLoop(state.activeBalloon?.question?.answer)
+                                startVoiceLoop()
                             } else {
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
@@ -537,15 +537,14 @@ private fun VoiceOnlyBalloonDock(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (activeEquation != null) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = activeEquation,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = RoyalSapphire,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.testTag("balloon_active_question"),
-                        )
-                    }
+                    Text(
+                        text = activeEquation,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = RoyalSapphire,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.testTag("balloon_active_question"),
+                    )
                 } else {
                     Text(
                         text = "استعد للبالونة التالية…",
@@ -702,9 +701,26 @@ private fun BalloonNode(
                 .height(100.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // RTL order: first factor on the right, second factor on the left.
                 Text(
-                    text = "$aTxt × $bTxt",
+                    text = aTxt,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = " × ",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = bTxt,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
                     color = Color.White,
                     fontWeight = FontWeight.ExtraBold,

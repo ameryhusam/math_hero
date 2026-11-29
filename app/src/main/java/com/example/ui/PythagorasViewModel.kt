@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.PythagorasRepository
 import com.example.domain.AchievementBadge
 import com.example.domain.AdaptiveQuestionEngine
+import com.example.domain.OralQuestionDeck
 import com.example.domain.AppUserMode
 import com.example.domain.DailyProgressRecord
 import com.example.domain.DelayedFactReview
@@ -32,6 +33,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private const val ORAL_CHALLENGE_DURATION_SECONDS = 60
+private const val ORAL_CHALLENGE_DURATION_MS = ORAL_CHALLENGE_DURATION_SECONDS * 1000L
 
 data class HomeUiState(
     val studentName: String = "",
@@ -126,6 +130,8 @@ data class OralGameUiState(
     val isRunning: Boolean = false,
     val currentTableOffset: Int = 0,
     val currentMultiplier: Int = 1,
+    val isBonusRound: Boolean = false,
+    val currentTableNumber: Int? = null,
     val remainingSeconds: Int = 60,
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
@@ -138,9 +144,12 @@ data class OralGameUiState(
     val isFinished: Boolean = false,
     val result: SessionResult? = null,
 ) {
-    val currentTable: Int get() = startTable + currentTableOffset
+    val currentTable: Int get() = currentTableNumber ?: (startTable + currentTableOffset)
     val totalFacts: Int get() = 60
-    val completedFacts: Int get() = currentTableOffset * 12 + (currentMultiplier - 1)
+    // Count completed questions, not every retry of the same spoken answer.
+    // A teacher-marked wrong fact is still completed; a student's incorrect spoken
+    // attempt is not, because that question remains active until answered correctly.
+    val completedFacts: Int get() = attempts.count { it.isCorrect || it.userAnswer == null }
     val consecutiveTablesLabel: String
         get() = "$startTable إلى ${startTable + 4}"
 }
@@ -220,6 +229,9 @@ class PythagorasViewModel @JvmOverloads constructor(
     private var questionPresentedAtMs: Long = 0L
     private var questionSubmitLock: Boolean = false
     private var oralPresentedAtMs: Long = 0L
+    private var oralStartedAtMs: Long? = null
+    private var oralDeadlineAtMs: Long? = null
+    internal var oralQuestionDeck: OralQuestionDeck = OralQuestionDeck()
     private var oralSubmitLock: Boolean = false
     private var nextBalloonId: Long = 1L
 
@@ -804,18 +816,23 @@ class PythagorasViewModel @JvmOverloads constructor(
         }
     }
 
-    // ==================== FINAL ORAL CHALLENGE (5 CONSECUTIVE TABLES IN 60s) ====================
+    // ==================== FINAL ORAL CHALLENGE (60 FIXED FACTS, THEN RANDOM UNTIL 60s) ====================
 
     fun prepareOralChallenge(startTable: Int = 2) {
         stopAllTimers()
         val safeStart = startTable.coerceIn(1, 8)
         oralSubmitLock = false
+        oralStartedAtMs = null
+        oralDeadlineAtMs = null
+        oralQuestionDeck.reset()
         _newlyUnlockedBadges.value = emptyList()
         _oralState.value = OralGameUiState(
             startTable = safeStart,
             isRunning = false,
             currentTableOffset = 0,
             currentMultiplier = 1,
+            isBonusRound = false,
+            currentTableNumber = null,
             remainingSeconds = 60,
             correctCount = 0,
             wrongCount = 0,
@@ -833,18 +850,25 @@ class PythagorasViewModel @JvmOverloads constructor(
     fun startOralChallenge() {
         val current = _oralState.value
         prepareOralChallenge(current.startTable)
-        oralPresentedAtMs = clockElapsedMs()
-        _oralState.update { it.copy(isRunning = true) }
+        val startedAt = clockElapsedMs()
+        oralStartedAtMs = startedAt
+        oralDeadlineAtMs = startedAt + ORAL_CHALLENGE_DURATION_MS
+        oralPresentedAtMs = startedAt
+        _oralState.update { it.copy(isRunning = true, remainingSeconds = ORAL_CHALLENGE_DURATION_SECONDS) }
 
         oralTimerJob?.cancel()
         oralTimerJob = viewModelScope.launch {
-            var remaining = 60
-            while (remaining > 0 && !_oralState.value.isFinished && _oralState.value.isRunning) {
-                delay(1000L)
-                if (_oralState.value.isFinished || !_oralState.value.isRunning) break
-                remaining -= 1
-                _oralState.update { it.copy(remainingSeconds = remaining) }
-                if (remaining <= 0) {
+            while (!_oralState.value.isFinished && _oralState.value.isRunning) {
+                val deadline = oralDeadlineAtMs ?: break
+                val remainingMs = (deadline - clockElapsedMs()).coerceAtLeast(0L)
+                if (remainingMs == 0L) {
+                    finishOralChallenge()
+                    break
+                }
+                val remainingSeconds = ((remainingMs + 999L) / 1000L).toInt()
+                _oralState.update { it.copy(remainingSeconds = remainingSeconds) }
+                delay(minOf(1000L, remainingMs))
+                if (clockElapsedMs() >= deadline) {
                     finishOralChallenge()
                     break
                 }
@@ -855,6 +879,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         oralStopwatchJob = viewModelScope.launch {
             while (!_oralState.value.isFinished && _oralState.value.isRunning) {
                 delay(100L)
+                if (finishOralChallengeIfDeadlineReached()) break
                 val elapsed = (clockElapsedMs() - oralPresentedAtMs).coerceAtLeast(0L)
                 _oralState.update { it.copy(liveFactElapsedMs = elapsed) }
             }
@@ -868,13 +893,15 @@ class PythagorasViewModel @JvmOverloads constructor(
     fun submitOralStudentAnswer(answer: Int, usedVoice: Boolean = false) {
         val state = _oralState.value
         if (!state.isRunning || state.isFinished || oralSubmitLock) return
+        if (finishOralChallengeIfDeadlineReached()) return
         val expected = state.currentTable * state.currentMultiplier
         val isCorrect = answer == expected
         gradeOralFact(
             isCorrect = isCorrect,
             spokenValue = answer,
             usedVoice = usedVoice,
-            feedbackText = if (isCorrect) "✓ $answer صحيح!" else "✗ $answer غير صحيح",
+            feedbackText = if (isCorrect) "✓ $answer صحيح!" else "✗ إجابة غير صحيحة، حاول مجدداً",
+            advanceQuestion = isCorrect || !usedVoice,
         )
     }
 
@@ -892,9 +919,11 @@ class PythagorasViewModel @JvmOverloads constructor(
         spokenValue: Int? = null,
         usedVoice: Boolean = false,
         feedbackText: String? = null,
+        advanceQuestion: Boolean = true,
     ) {
         val state = _oralState.value
         if (!state.isRunning || state.isFinished || oralSubmitLock) return
+        if (finishOralChallengeIfDeadlineReached()) return
         oralSubmitLock = true
 
         val elapsedMs = (clockElapsedMs() - oralPresentedAtMs).coerceAtLeast(150L)
@@ -920,55 +949,66 @@ class PythagorasViewModel @JvmOverloads constructor(
         )
         val updatedAttempts = state.attempts + attempt
 
-        val isLastFactOfAllFiveTables = state.currentTableOffset == 4 && state.currentMultiplier == 12
-        if (isLastFactOfAllFiveTables) {
-            _oralState.update {
-                it.copy(
-                    correctCount = newCorrect,
-                    wrongCount = newWrong,
-                    streak = newStreak,
-                    maxStreak = newMaxStreak,
-                    sessionXp = it.sessionXp + xp,
-                    attempts = updatedAttempts,
-                    lastSpokenFeedback = feedbackText,
-                )
-            }
-            finishOralChallenge()
-        } else {
-            val nextMultiplier = if (state.currentMultiplier < 12) state.currentMultiplier + 1 else 1
-            val nextOffset = if (state.currentMultiplier < 12) state.currentTableOffset else state.currentTableOffset + 1
-            oralPresentedAtMs = clockElapsedMs()
-            oralSubmitLock = false
-            _oralState.update {
-                it.copy(
-                    currentTableOffset = nextOffset,
-                    currentMultiplier = nextMultiplier,
-                    correctCount = newCorrect,
-                    wrongCount = newWrong,
-                    streak = newStreak,
-                    maxStreak = newMaxStreak,
-                    sessionXp = it.sessionXp + xp,
-                    liveFactElapsedMs = 0L,
-                    attempts = updatedAttempts,
-                    lastSpokenFeedback = feedbackText,
-                )
-            }
+        val completedInitialTables = advanceQuestion && !state.isBonusRound &&
+            state.currentTableOffset == 4 && state.currentMultiplier == 12
+        val nextQuestion = when {
+            !advanceQuestion -> MultiplicationQuestion(table, multiplier)
+            state.isBonusRound || completedInitialTables ->
+                oralQuestionDeck.next(MultiplicationQuestion(table, multiplier))
+            state.currentMultiplier < 12 ->
+                MultiplicationQuestion(state.currentTable, state.currentMultiplier + 1)
+            else ->
+                MultiplicationQuestion(state.currentTable + 1, 1)
         }
+        oralPresentedAtMs = clockElapsedMs()
+        oralSubmitLock = false
+        _oralState.update {
+            it.copy(
+                currentTableOffset = if (state.isBonusRound || completedInitialTables) state.currentTableOffset else nextQuestion.a - state.startTable,
+                currentMultiplier = nextQuestion.b,
+                currentTableNumber = if (state.isBonusRound || completedInitialTables) nextQuestion.a else null,
+                isBonusRound = state.isBonusRound || completedInitialTables,
+                correctCount = newCorrect,
+                wrongCount = newWrong,
+                streak = newStreak,
+                maxStreak = newMaxStreak,
+                sessionXp = it.sessionXp + xp,
+                liveFactElapsedMs = 0L,
+                attempts = updatedAttempts,
+                lastSpokenFeedback = feedbackText,
+            )
+        }
+    }
+
+    private fun finishOralChallengeIfDeadlineReached(): Boolean {
+        val deadline = oralDeadlineAtMs ?: return false
+        if (clockElapsedMs() < deadline) return false
+        finishOralChallenge()
+        return true
     }
 
     fun finishOralChallenge() {
         val state = _oralState.value
         if (state.isFinished) return
 
+        oralSubmitLock = true
         oralTimerJob?.cancel()
         oralStopwatchJob?.cancel()
-        oralSubmitLock = true
 
         val attempts = state.attempts
         val answered = attempts.size
         val correct = state.correctCount
         val wrong = state.wrongCount
-        val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / 60f).toInt()
+        // Accuracy is based on attempted answers; the 60-question target is not its denominator.
+        val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / answered).toInt()
+        // Total challenge duration must use the start timestamp, not the current
+        // question timestamp (which is reset after every accepted answer).
+        // The timed challenge is capped at one minute. If the main thread is
+        // dispatched late, do not let scheduler delay distort the per-minute score.
+        val elapsedTimeSec = oralStartedAtMs?.let { startedAt ->
+            (clockElapsedMs() - startedAt)
+                .coerceIn(0L, ORAL_CHALLENGE_DURATION_MS) / 1000f
+        } ?: 0f
         val avgTimeSec = if (attempts.isNotEmpty()) {
             (attempts.sumOf { it.responseTimeMs }.toFloat() / attempts.size) / 1000f
         } else 0f
@@ -1010,6 +1050,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             passed = passed,
             timestampMs = System.currentTimeMillis(),
             delayedFacts = delayedFacts,
+            elapsedTimeSec = elapsedTimeSec,
         )
 
         if (answered > 0) {
@@ -1023,10 +1064,12 @@ class PythagorasViewModel @JvmOverloads constructor(
         }
 
         _latestResult.value = result
+        val deadlineReached = oralDeadlineAtMs?.let { clockElapsedMs() >= it } == true
         _oralState.update {
             it.copy(
                 isRunning = false,
                 isFinished = true,
+                remainingSeconds = if (deadlineReached) 0 else it.remainingSeconds,
                 result = result,
             )
         }
@@ -1087,15 +1130,43 @@ class PythagorasViewModel @JvmOverloads constructor(
         previousQuestion: MultiplicationQuestion?,
         index: Int,
         activeExcludeKeys: Set<String> = emptySet(),
+        activeExcludeAnswers: Set<Int> = emptySet(),
     ): BalloonItem {
-        val question = questionEngine.nextQuestion(
-            mode = GameMode.BALLOON_POP,
-            statsByKey = repository.getFactStats(),
-            delayThresholdMs = _homeState.value.delayThresholdMs,
-            previousQuestion = previousQuestion,
-            excludeTableOne = _homeState.value.excludeTableOneInTraining,
-            excludeKeys = activeExcludeKeys,
-        )
+        val excludedKeys = activeExcludeKeys.toMutableSet()
+        val stats = repository.getFactStats()
+        val delayThreshold = _homeState.value.delayThresholdMs
+        var selected: MultiplicationQuestion? = null
+
+        // Retry with excluded fact keys so two visible balloons can never share a result.
+        var attempts = 0
+        while (attempts < 144 && selected == null) {
+            attempts += 1
+            val candidate = questionEngine.nextQuestion(
+                mode = GameMode.BALLOON_POP,
+                statsByKey = stats,
+                delayThresholdMs = delayThreshold,
+                previousQuestion = previousQuestion,
+                excludeTableOne = _homeState.value.excludeTableOneInTraining,
+                excludeKeys = excludedKeys,
+            )
+            if (candidate.answer !in activeExcludeAnswers) {
+                selected = candidate
+                break
+            }
+            excludedKeys.add(candidate.key)
+        }
+
+        // Deterministic fallback guarantees uniqueness if weighted sampling exhausts retries.
+        val minFactor = if (_homeState.value.excludeTableOneInTraining) 2 else 1
+        if (selected == null) {
+            selected = (minFactor..12).asSequence()
+                .flatMap { a -> (a..12).asSequence().map { b -> MultiplicationQuestion(a, b) } }
+                .firstOrNull { it.answer !in activeExcludeAnswers && it.key !in activeExcludeKeys }
+                ?: (1..12).asSequence()
+                    .flatMap { a -> (a..12).asSequence().map { b -> MultiplicationQuestion(a, b) } }
+                    .firstOrNull { it.answer !in activeExcludeAnswers }
+        }
+        val question = requireNotNull(selected) { "No balloon question with a unique visible result is available." }
         val lanes = listOf(0.22f, 0.50f, 0.78f)
         val xLane = lanes[index % lanes.size]
         return BalloonItem(
@@ -1108,7 +1179,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         )
     }
 
-    private fun tickBalloons() {
+    internal fun tickBalloons() {
         val state = _balloonState.value
         if (!state.isRunning || state.isFinished) return
 
@@ -1150,7 +1221,14 @@ class PythagorasViewModel @JvmOverloads constructor(
         if (remaining.isEmpty() || (remaining.size == 1 && remaining.first().yProgress > 0.42f)) {
             val prevQ = remaining.lastOrNull()?.question ?: escaped.lastOrNull()?.question
             val activeKeys = remaining.map { it.question.key }.toSet()
-            remaining.add(spawnBalloon(prevQ, nextBalloonId.toInt(), activeKeys))
+            remaining.add(
+                spawnBalloon(
+                    previousQuestion = prevQ,
+                    index = nextBalloonId.toInt(),
+                    activeExcludeKeys = activeKeys,
+                    activeExcludeAnswers = remaining.map { it.question.answer }.toSet(),
+                )
+            )
         }
 
         val oldActiveId = state.activeBalloon?.id

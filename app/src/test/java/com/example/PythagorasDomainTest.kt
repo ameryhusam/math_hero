@@ -5,6 +5,7 @@ import com.example.domain.AdaptiveQuestionEngine
 import com.example.domain.FactStat
 import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
+import com.example.domain.OralQuestionDeck
 import com.example.domain.SpokenNumberParser
 import com.example.domain.canonicalFactKey
 import org.junit.Assert.assertEquals
@@ -25,6 +26,25 @@ class PythagorasDomainTest {
             assertTrue(q.a in 1..12)
             assertTrue(q.b in 1..12)
             prev = q
+        }
+    }
+
+    @Test
+    fun `timed competition stages retain table one when training exclusion is enabled`() {
+        val engine = AdaptiveQuestionEngine(Random(77))
+        val page = engine.generatePage(
+            size = 78,
+            mode = GameMode.STAGE_3,
+            statsByKey = emptyMap(),
+            delayThresholdMs = 3500L,
+            excludeTableOne = true,
+        )
+
+        assertEquals(78, page.size)
+        assertEquals(78, page.map { it.key }.distinct().size)
+        assertTrue("Timed stages must include table 1", page.any { it.a == 1 || it.b == 1 })
+        (1..12).forEach { table ->
+            assertTrue("Expected table $table to appear in the full timed-stage pool", page.any { it.a == table || it.b == table })
         }
     }
 
@@ -62,12 +82,22 @@ class PythagorasDomainTest {
         assertTrue(PythagorasRepository.evaluateQualification(GameMode.STAGE_3, correctCount = 27, answeredCount = 30, passThresholdPercent = 90))
         // 26 out of 30 does not meet 90%
         assertFalse(PythagorasRepository.evaluateQualification(GameMode.STAGE_3, correctCount = 26, answeredCount = 30, passThresholdPercent = 90))
+
+        // Oral challenge: at least 54 answers are required, and accuracy is
+        // measured against all submitted answers, including attempts beyond 60.
+        assertTrue(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 54, answeredCount = 60, passThresholdPercent = 90))
+        assertFalse(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 54, answeredCount = 100, passThresholdPercent = 90))
+        assertTrue(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 90, answeredCount = 100, passThresholdPercent = 90))
+        assertFalse(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 53, answeredCount = 60, passThresholdPercent = 90))
     }
 
     @Test
     fun `spoken number parser handles Arabic, English, numerals, and full equations`() {
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسون"))
+        assertEquals(56, SpokenNumberParser.parse("ستة وخمسين"))
         assertEquals(72, SpokenNumberParser.parse("اثنين وسبعين"))
+        assertEquals(56, SpokenNumberParser.parse("fifty six"))
+        assertEquals(72, SpokenNumberParser.parse("seventy two"))
         assertEquals(144, SpokenNumberParser.parse("مئة وأربعة وأربعون"))
         assertEquals(48, SpokenNumberParser.parse("٤٨"))
         assertEquals(64, SpokenNumberParser.parse("sixty four"))
@@ -75,6 +105,7 @@ class PythagorasDomainTest {
         assertEquals(56, SpokenNumberParser.parse("سبعة ضرب ثمانية يساوي ستة وخمسون"))
         assertEquals(72, SpokenNumberParser.parse("9 في 8 يساوي 72"))
         assertEquals(42, SpokenNumberParser.parse("six times seven equals forty two"))
+        assertEquals(27, SpokenNumberParser.extractBestMatch(listOf("سبعة وعشرون", "اثنان وسبعون"), expectedAnswer = null))
         assertEquals(72, SpokenNumberParser.extractBestMatch(listOf("سبعة وعشرون", "اثنان وسبعون"), expectedAnswer = 72))
         assertEquals("١٢٣٤٥٦٧٨٩٠", com.example.domain.toArabicDigits("1234567890"))
     }
@@ -176,6 +207,74 @@ class PythagorasDomainTest {
             val distinctKeys = page.map { it.key }.distinct()
             assertEquals("Expected 10 distinct canonical keys in $mode", 10, distinctKeys.size)
         }
+    }
+
+    @Test
+    fun `candidate answer generation stays unique and bounded for large option counts`() {
+        val engine = AdaptiveQuestionEngine(Random(909))
+        val answers = engine.generateCandidateAnswers(a = 12, b = 12, count = 144)
+
+        assertEquals(144, answers.size)
+        assertEquals(144, answers.distinct().size)
+        assertTrue(144 in answers)
+        assertTrue(answers.all { it in 1..144 })
+        assertTrue(engine.generateCandidateAnswers(a = 3, b = 4, count = 0).isEmpty())
+    }
+
+    @Test
+    fun `readiness improvement compares non-overlapping cohorts for short histories`() {
+        fun session(id: String, accuracy: Int, averageSeconds: Float) =
+            com.example.domain.SessionResult(
+                id = id,
+                studentName = "طالب",
+                mode = GameMode.STAGE_1,
+                correctCount = accuracy,
+                wrongCount = 100 - accuracy,
+                targetQuestions = 100,
+                answeredCount = 100,
+                accuracyPercent = accuracy,
+                avgTimeSec = averageSeconds,
+                fastestTimeSec = averageSeconds,
+                slowestTimeSec = averageSeconds,
+                xpEarned = 0,
+                passed = false,
+                timestampMs = id.toLong(),
+            )
+
+        fun improvement(sessions: List<com.example.domain.SessionResult>): Int =
+            com.example.domain.ReadinessAssessmentEngine.buildReport(
+                studentName = "طالب",
+                factStats = emptyMap(),
+                sessionResults = sessions,
+                passedStages = emptySet(),
+                handwritingMarginMs = 800L,
+                delayThresholdMs = 3500L,
+            ).improvementDeltaPercent
+
+        // New session: 100% / 2s; previous session: 60% / 4s.
+        // Accuracy gain 40 points + speed gain 10 points = 50.
+        assertEquals(
+            50,
+            improvement(
+                listOf(
+                    session("2", accuracy = 100, averageSeconds = 2f),
+                    session("1", accuracy = 60, averageSeconds = 4f),
+                ),
+            ),
+        )
+
+        // New session: 100% / 2s; older cohort averages 70% / 3.5s.
+        // Accuracy gain 30 points + speed gain 8 points = 38.
+        assertEquals(
+            38,
+            improvement(
+                listOf(
+                    session("3", accuracy = 100, averageSeconds = 2f),
+                    session("2", accuracy = 80, averageSeconds = 3f),
+                    session("1", accuracy = 60, averageSeconds = 4f),
+                ),
+            ),
+        )
     }
 
     @Test
@@ -282,4 +381,42 @@ class PythagorasDomainTest {
         )
         assertEquals(100, report.achievementPercent)
     }
+    @Test
+    fun `oral question deck covers all 78 unique facts evenly before repeating`() {
+        val deck = OralQuestionDeck(Random(2026))
+        val questions = mutableListOf<com.example.domain.MultiplicationQuestion>()
+        repeat(78) {
+            questions += deck.next(questions.lastOrNull())
+        }
+
+        val canonicalKeys = questions.map { canonicalFactKey(it.a, it.b) }
+        assertEquals("A complete cycle must contain each unique fact exactly once", 78, canonicalKeys.distinct().size)
+
+        val operandOccurrences = (1..12).associateWith { factor ->
+            questions.count { it.a == factor || it.b == factor }
+        }
+        (1..12).forEach { factor ->
+            assertEquals("Each table must participate in exactly 12 unique facts", 12, operandOccurrences[factor])
+        }
+        val firstFactorOccurrences = (1..12).associateWith { factor ->
+            questions.count { it.a == factor }
+        }
+        (1..12).forEach { factor ->
+            assertTrue(
+                "Each table should be selected as the leading factor 6 or 7 times per cycle",
+                firstFactorOccurrences.getValue(factor) in 6..7,
+            )
+        }
+
+        val lastQuestion = questions.last()
+        val firstQuestionOfNextCycle = deck.next(lastQuestion)
+        assertTrue(firstQuestionOfNextCycle.a in 1..12)
+        assertTrue(firstQuestionOfNextCycle.b in 1..12)
+        assertFalse(
+            "A new cycle must not repeat the previous cycle's final fact immediately",
+            canonicalFactKey(lastQuestion.a, lastQuestion.b) ==
+                canonicalFactKey(firstQuestionOfNextCycle.a, firstQuestionOfNextCycle.b),
+        )
+    }
+
 }
