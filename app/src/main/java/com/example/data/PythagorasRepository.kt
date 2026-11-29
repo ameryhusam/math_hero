@@ -240,6 +240,7 @@ class PythagorasRepository(
                     passed = parts[12].toBooleanStrictOrNull() ?: false,
                     timestampMs = parts[13].toLong(),
                     delayedFacts = delayedFacts,
+                    elapsedTimeSec = parts.getOrNull(15)?.toFloatOrNull(),
                 )
             }
         }.getOrDefault(emptyList())
@@ -340,6 +341,7 @@ class PythagorasRepository(
                 item.passed.toString(),
                 item.timestampMs.toString(),
                 delayedSerialized,
+                item.elapsedTimeSec?.toString() ?: "",
             ).joinToString(FIELD_SEP)
         }
 
