@@ -809,7 +809,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         }
     }
 
-    // ==================== FINAL ORAL CHALLENGE (5 CONSECUTIVE TABLES IN 60s) ====================
+    // ==================== FINAL ORAL CHALLENGE (60 FIXED FACTS, THEN RANDOM UNTIL 60s) ====================
 
     fun prepareOralChallenge(startTable: Int = 2) {
         stopAllTimers()
