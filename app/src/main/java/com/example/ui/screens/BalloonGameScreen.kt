@@ -96,6 +96,7 @@ import com.example.speech.VoiceUiState
 import com.example.ui.BalloonGameUiState
 import com.example.ui.BalloonItem
 import com.example.ui.PopEffect
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -258,6 +259,7 @@ fun BalloonGameScreen(
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        MathHeroMascot(size = 38.dp)
                         Text(
                             text = "🎈 بالونات التحدي الصوتي",
                             style = MaterialTheme.typography.titleMedium,
