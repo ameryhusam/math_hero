@@ -210,7 +210,7 @@ fun OralChallengeScreen(
                         )
                     }
                     Text(
-                        text = "التحدي الشفهي (5 جداول / دقيقة)",
+                        text = "التحدي الشفهي (60 سؤالاً افتتاحياً ثم عشوائي / دقيقة)",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (state.isRunning) {
@@ -353,35 +353,51 @@ fun OralChallengeScreen(
                         }
                     }
                 } else {
-                    // 5-Table Progress Stepper
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        (0..4).forEach { offset ->
-                            val tableNum = state.startTable + offset
-                            val isActive = offset == state.currentTableOffset
-                            val isDone = offset < state.currentTableOffset
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                color = when {
-                                    isActive -> MaterialTheme.colorScheme.primary
-                                    isDone -> EmeraldFast.copy(alpha = 0.2f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(
-                                    text = "ج $tableNum",
-                                    style = MaterialTheme.typography.labelLarge,
+                    if (state.isBonusRound) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(
+                                text = "مرحلة الأسئلة العشوائية • جميع الجداول من 1 إلى 12",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                    } else {
+                        // Five consecutive tables are the fixed opening phase.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            (0..4).forEach { offset ->
+                                val tableNum = state.startTable + offset
+                                val isActive = offset == state.currentTableOffset
+                                val isDone = offset < state.currentTableOffset
+                                Surface(
+                                    modifier = Modifier.weight(1f),
                                     color = when {
-                                        isActive -> Color.White
-                                        isDone -> EmeraldFast
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        isActive -> MaterialTheme.colorScheme.primary
+                                        isDone -> EmeraldFast.copy(alpha = 0.2f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
                                     },
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                )
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text(
+                                        text = "ج $tableNum",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = when {
+                                            isActive -> Color.White
+                                            isDone -> EmeraldFast
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
