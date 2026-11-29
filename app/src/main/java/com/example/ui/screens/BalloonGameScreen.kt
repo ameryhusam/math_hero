@@ -479,7 +479,7 @@ fun BalloonGameScreen(
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasPerm) {
                                 permissionDenied = false
-                                startVoiceLoop(state.activeBalloon?.question?.answer)
+                                startVoiceLoop()
                             } else {
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
