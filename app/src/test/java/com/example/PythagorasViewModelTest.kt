@@ -285,6 +285,28 @@ class PythagorasViewModelTest {
         vm.clockElapsedMs = { fakeTimeMs }
 
         vm.startBalloonGame()
+
+        // Visible balloons must never share the same numeric result.
+        repeat(90) {
+            vm.tickBalloons()
+            val visibleResults = vm.balloonState.value.balloons.map { it.question.answer }
+            assertEquals(visibleResults.size, visibleResults.distinct().size)
+        }
+
+        val initialVisible = vm.balloonState.value.balloons
+        if (initialVisible.size > 1) {
+            val nonActive = initialVisible.first { it.id != vm.balloonState.value.activeBalloon?.id }
+            vm.submitBalloonAnswer(nonActive.question.answer, usedVoice = true)
+            val matchedAttempt = vm.balloonState.value.attempts.last()
+            assertEquals(
+                nonActive.question.key,
+                com.example.domain.canonicalFactKey(matchedAttempt.a, matchedAttempt.b),
+            )
+            assertTrue(matchedAttempt.isCorrect)
+            val remainingResults = vm.balloonState.value.balloons.map { it.question.answer }
+            assertEquals(remainingResults.size, remainingResults.distinct().size)
+        }
+
         val initialSpeed = vm.balloonState.value.speedMultiplier
         assertEquals(1.0f, initialSpeed, 0.01f)
 

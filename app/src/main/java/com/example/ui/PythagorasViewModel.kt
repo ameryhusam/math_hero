@@ -1126,15 +1126,41 @@ class PythagorasViewModel @JvmOverloads constructor(
         previousQuestion: MultiplicationQuestion?,
         index: Int,
         activeExcludeKeys: Set<String> = emptySet(),
+        activeExcludeAnswers: Set<Int> = emptySet(),
     ): BalloonItem {
-        val question = questionEngine.nextQuestion(
-            mode = GameMode.BALLOON_POP,
-            statsByKey = repository.getFactStats(),
-            delayThresholdMs = _homeState.value.delayThresholdMs,
-            previousQuestion = previousQuestion,
-            excludeTableOne = _homeState.value.excludeTableOneInTraining,
-            excludeKeys = activeExcludeKeys,
-        )
+        val excludedKeys = activeExcludeKeys.toMutableSet()
+        val stats = repository.getFactStats()
+        val delayThreshold = _homeState.value.delayThresholdMs
+        var selected: MultiplicationQuestion? = null
+
+        // Retry with excluded fact keys so two visible balloons can never share a result.
+        for (attempt in 0 until 144) {
+            val candidate = questionEngine.nextQuestion(
+                mode = GameMode.BALLOON_POP,
+                statsByKey = stats,
+                delayThresholdMs = delayThreshold,
+                previousQuestion = previousQuestion,
+                excludeTableOne = _homeState.value.excludeTableOneInTraining,
+                excludeKeys = excludedKeys,
+            )
+            if (candidate.answer !in activeExcludeAnswers) {
+                selected = candidate
+                break
+            }
+            excludedKeys.add(candidate.key)
+        }
+
+        // Deterministic fallback guarantees uniqueness if weighted sampling exhausts retries.
+        val minFactor = if (_homeState.value.excludeTableOneInTraining) 2 else 1
+        if (selected == null) {
+            selected = (minFactor..12).asSequence()
+                .flatMap { a -> (a..12).asSequence().map { b -> MultiplicationQuestion(a, b) } }
+                .firstOrNull { it.answer !in activeExcludeAnswers && it.key !in activeExcludeKeys }
+                ?: (1..12).asSequence()
+                    .flatMap { a -> (a..12).asSequence().map { b -> MultiplicationQuestion(a, b) } }
+                    .firstOrNull { it.answer !in activeExcludeAnswers }
+        }
+        val question = requireNotNull(selected) { "No balloon question with a unique visible result is available." }
         val lanes = listOf(0.22f, 0.50f, 0.78f)
         val xLane = lanes[index % lanes.size]
         return BalloonItem(
@@ -1147,7 +1173,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         )
     }
 
-    private fun tickBalloons() {
+    internal fun tickBalloons() {
         val state = _balloonState.value
         if (!state.isRunning || state.isFinished) return
 
@@ -1189,7 +1215,14 @@ class PythagorasViewModel @JvmOverloads constructor(
         if (remaining.isEmpty() || (remaining.size == 1 && remaining.first().yProgress > 0.42f)) {
             val prevQ = remaining.lastOrNull()?.question ?: escaped.lastOrNull()?.question
             val activeKeys = remaining.map { it.question.key }.toSet()
-            remaining.add(spawnBalloon(prevQ, nextBalloonId.toInt(), activeKeys))
+            remaining.add(
+                spawnBalloon(
+                    previousQuestion = prevQ,
+                    index = nextBalloonId.toInt(),
+                    activeExcludeKeys = activeKeys,
+                    activeExcludeAnswers = remaining.map { it.question.answer }.toSet(),
+                )
+            )
         }
 
         val oldActiveId = state.activeBalloon?.id
