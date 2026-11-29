@@ -783,6 +783,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             passed = passed,
             timestampMs = System.currentTimeMillis(),
             delayedFacts = delayedFacts,
+            elapsedTimeSec = elapsedTimeSec,
         )
 
         if (answeredCount > 0 || state.mode.isTimedChallengeStage) {
@@ -968,7 +969,9 @@ class PythagorasViewModel @JvmOverloads constructor(
         val answered = attempts.size
         val correct = state.correctCount
         val wrong = state.wrongCount
-        val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / 60f).toInt()
+        // Accuracy is based on attempted answers; the 60-question target is not its denominator.
+        val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / answered).toInt()
+        val elapsedTimeSec = ((clockElapsedMs() - oralPresentedAtMs).coerceAtLeast(0L) / 1000f)
         val avgTimeSec = if (attempts.isNotEmpty()) {
             (attempts.sumOf { it.responseTimeMs }.toFloat() / attempts.size) / 1000f
         } else 0f
