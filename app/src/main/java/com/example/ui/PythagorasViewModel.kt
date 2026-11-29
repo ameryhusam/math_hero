@@ -146,7 +146,10 @@ data class OralGameUiState(
 ) {
     val currentTable: Int get() = currentTableNumber ?: (startTable + currentTableOffset)
     val totalFacts: Int get() = 60
-    val completedFacts: Int get() = attempts.size
+    // Count completed questions, not every retry of the same spoken answer.
+    // A teacher-marked wrong fact is still completed; a student's incorrect spoken
+    // attempt is not, because that question remains active until answered correctly.
+    val completedFacts: Int get() = attempts.count { it.isCorrect || it.userAnswer == null }
     val consecutiveTablesLabel: String
         get() = "$startTable إلى ${startTable + 4}"
 }
