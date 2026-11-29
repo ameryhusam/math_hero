@@ -197,8 +197,14 @@ object ReadinessAssessmentEngine {
 
     private fun computeImprovementDelta(results: List<SessionResult>): Int {
         if (results.size < 2) return 0
-        val recent = results.take(3)
-        val older = results.drop(3).take(5).ifEmpty { listOf(results.last()) }
+
+        // Keep comparison cohorts separate. With fewer than four sessions, compare
+        // the newest session against the earlier sessions instead of averaging the
+        // newest and oldest sessions together (which dilutes real improvement).
+        val recentCount = if (results.size < 4) 1 else 3
+        val recent = results.take(recentCount)
+        val older = results.drop(recentCount).take(5)
+        if (older.isEmpty()) return 0
         val recentAvgAcc = recent.map { it.accuracyPercent }.average()
         val olderAvgAcc = older.map { it.accuracyPercent }.average()
         val accDelta = (recentAvgAcc - olderAvgAcc).roundToInt()
