@@ -77,6 +77,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.AppUserMode
 import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
@@ -441,8 +442,16 @@ fun OralChallengeScreen(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 val shownAnswer = "؟"
                                 Text(
-                                    text = "${displayDigits(state.currentTable.toString())} × ${displayDigits(state.currentMultiplier.toString())} = $shownAnswer",
-                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                                    text = formatMultiplicationEquation(
+                                        state.currentTable,
+                                        state.currentMultiplier,
+                                        result = shownAnswer,
+                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                    ),
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 42.sp,
+                                        textDirection = TextDirection.Ltr,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.testTag("oral_equation_text"),
                                 )
