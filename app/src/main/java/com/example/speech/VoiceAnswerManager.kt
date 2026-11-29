@@ -94,8 +94,9 @@ class VoiceAnswerManager(
                 // Allow the recognition provider to use its online Arabic/English model
                 // when an offline language pack is not installed.
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 450L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 350L)
+                // Leave enough silence for compound Arabic number phrases (e.g. "ستة وخمسون").
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
             }
             _voiceState.value = VoiceUiState.Listening()
             recognizer?.startListening(intent)
