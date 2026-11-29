@@ -105,6 +105,7 @@ class PythagorasDomainTest {
         assertEquals(56, SpokenNumberParser.parse("سبعة ضرب ثمانية يساوي ستة وخمسون"))
         assertEquals(72, SpokenNumberParser.parse("9 في 8 يساوي 72"))
         assertEquals(42, SpokenNumberParser.parse("six times seven equals forty two"))
+        assertEquals(27, SpokenNumberParser.extractBestMatch(listOf("سبعة وعشرون", "اثنان وسبعون"), expectedAnswer = null))
         assertEquals(72, SpokenNumberParser.extractBestMatch(listOf("سبعة وعشرون", "اثنان وسبعون"), expectedAnswer = 72))
         assertEquals("١٢٣٤٥٦٧٨٩٠", com.example.domain.toArabicDigits("1234567890"))
     }
