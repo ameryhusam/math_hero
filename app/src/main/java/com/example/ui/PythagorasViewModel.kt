@@ -783,7 +783,6 @@ class PythagorasViewModel @JvmOverloads constructor(
             passed = passed,
             timestampMs = System.currentTimeMillis(),
             delayedFacts = delayedFacts,
-            elapsedTimeSec = elapsedTimeSec,
         )
 
         if (answeredCount > 0 || state.mode.isTimedChallengeStage) {
@@ -1013,6 +1012,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             passed = passed,
             timestampMs = System.currentTimeMillis(),
             delayedFacts = delayedFacts,
+            elapsedTimeSec = elapsedTimeSec,
         )
 
         if (answered > 0) {
