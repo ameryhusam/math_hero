@@ -206,6 +206,18 @@ class PythagorasDomainTest {
     }
 
     @Test
+    fun `candidate answer generation stays unique and bounded for large option counts`() {
+        val engine = AdaptiveQuestionEngine(Random(909))
+        val answers = engine.generateCandidateAnswers(a = 12, b = 12, count = 144)
+
+        assertEquals(144, answers.size)
+        assertEquals(144, answers.distinct().size)
+        assertTrue(144 in answers)
+        assertTrue(answers.all { it in 1..144 })
+        assertTrue(engine.generateCandidateAnswers(a = 3, b = 4, count = 0).isEmpty())
+    }
+
+    @Test
     fun `readiness improvement compares non-overlapping cohorts for short histories`() {
         fun session(id: String, accuracy: Int, averageSeconds: Float) =
             com.example.domain.SessionResult(
