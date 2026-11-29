@@ -20,7 +20,10 @@ class AdaptiveQuestionEngine(
         excludeTableOne: Boolean = true,
         excludeKeys: Set<String> = emptySet(),
     ): MultiplicationQuestion {
-        val minFactor = if (excludeTableOne) 2 else 1
+        // The table-one preference is a training setting, not a competition rule.
+        // Timed stages must preserve the full 1..12 curriculum even when training
+        // sessions are configured to skip the easiest table.
+        val minFactor = if (excludeTableOne && !mode.isTimedChallengeStage) 2 else 1
         if (mode.isTimedChallengeStage && focusTable == null) {
             return generateStageQuestion(
                 previousQuestion = previousQuestion,
