@@ -138,6 +138,9 @@ class PythagorasViewModelTest {
         assertTrue(vm.oralState.value.isFinished)
         assertEquals(60, vm.oralState.value.correctCount)
         assertTrue(vm.oralState.value.result?.passed == true)
+        // 60 answers at 500 ms each span 30 seconds; duration must not
+        // collapse to only the final question's response time.
+        assertEquals(30f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
         vm.stopAllTimers()
     }
 
