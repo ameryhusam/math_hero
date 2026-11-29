@@ -1134,7 +1134,9 @@ class PythagorasViewModel @JvmOverloads constructor(
         var selected: MultiplicationQuestion? = null
 
         // Retry with excluded fact keys so two visible balloons can never share a result.
-        for (attempt in 0 until 144) {
+        var attempts = 0
+        while (attempts < 144 && selected == null) {
+            attempts += 1
             val candidate = questionEngine.nextQuestion(
                 mode = GameMode.BALLOON_POP,
                 statsByKey = stats,

@@ -209,9 +209,6 @@ fun BalloonGameScreen(
         onExit()
     }
 
-    val formatNum: (Int) -> String = { n ->
-        if (arabicNumeralsEnabled) toArabicDigits(n.toString()) else n.toString()
-    }
     val totalAnswered = state.correctCount + state.wrongCount
     val accuracyPct = if (totalAnswered > 0) (state.correctCount * 100) / totalAnswered else 100
 
