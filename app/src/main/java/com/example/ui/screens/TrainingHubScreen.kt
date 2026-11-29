@@ -56,6 +56,7 @@ import com.example.R
 import com.example.domain.GameMode
 import com.example.domain.PatternStatus
 import com.example.ui.HomeUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -96,8 +97,8 @@ fun TrainingHubScreen(
             ) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = RoyalSapphire, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(8.dp))
+                        MathHeroMascot(size = 54.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "مختبر البالونات والمدرب الذكي",
