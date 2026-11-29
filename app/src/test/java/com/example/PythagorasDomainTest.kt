@@ -94,7 +94,10 @@ class PythagorasDomainTest {
     @Test
     fun `spoken number parser handles Arabic, English, numerals, and full equations`() {
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسون"))
+        assertEquals(56, SpokenNumberParser.parse("ستة وخمسين"))
         assertEquals(72, SpokenNumberParser.parse("اثنين وسبعين"))
+        assertEquals(56, SpokenNumberParser.parse("fifty six"))
+        assertEquals(72, SpokenNumberParser.parse("seventy two"))
         assertEquals(144, SpokenNumberParser.parse("مئة وأربعة وأربعون"))
         assertEquals(48, SpokenNumberParser.parse("٤٨"))
         assertEquals(64, SpokenNumberParser.parse("sixty four"))
