@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.BalloonGameUiState
@@ -701,31 +703,23 @@ private fun BalloonNode(
                 .height(100.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Row(
+            Text(
+                text = formatMultiplicationEquation(
+                    balloon.question.a,
+                    balloon.question.b,
+                    result = null,
+                    arabicNumeralsEnabled = arabicNumerals,
+                    showEquals = false,
+                ),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 23.sp,
+                    textDirection = TextDirection.Ltr,
+                ),
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // RTL order: first factor on the right, second factor on the left.
-                Text(
-                    text = aTxt,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    text = " × ",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    text = bTxt,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
+            )
         }
     }
 }
