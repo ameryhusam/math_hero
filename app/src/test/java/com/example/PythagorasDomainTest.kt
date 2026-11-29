@@ -179,6 +179,62 @@ class PythagorasDomainTest {
     }
 
     @Test
+    fun `readiness improvement compares non-overlapping cohorts for short histories`() {
+        fun session(id: String, accuracy: Int, averageSeconds: Float) =
+            com.example.domain.SessionResult(
+                id = id,
+                studentName = "طالب",
+                mode = GameMode.STAGE_1,
+                correctCount = accuracy,
+                wrongCount = 100 - accuracy,
+                targetQuestions = 100,
+                answeredCount = 100,
+                accuracyPercent = accuracy,
+                avgTimeSec = averageSeconds,
+                fastestTimeSec = averageSeconds,
+                slowestTimeSec = averageSeconds,
+                xpEarned = 0,
+                passed = false,
+                timestampMs = id.toLong(),
+            )
+
+        fun improvement(sessions: List<com.example.domain.SessionResult>): Int =
+            com.example.domain.ReadinessAssessmentEngine.buildReport(
+                studentName = "طالب",
+                factStats = emptyMap(),
+                sessionResults = sessions,
+                passedStages = emptySet(),
+                handwritingMarginMs = 800L,
+                delayThresholdMs = 3500L,
+            ).improvementDeltaPercent
+
+        // New session: 100% / 2s; previous session: 60% / 4s.
+        // Accuracy gain 40 points + speed gain 10 points = 50.
+        assertEquals(
+            50,
+            improvement(
+                listOf(
+                    session("2", accuracy = 100, averageSeconds = 2f),
+                    session("1", accuracy = 60, averageSeconds = 4f),
+                ),
+            ),
+        )
+
+        // New session: 100% / 2s; older cohort averages 70% / 3.5s.
+        // Accuracy gain 30 points + speed gain 8 points = 38.
+        assertEquals(
+            38,
+            improvement(
+                listOf(
+                    session("3", accuracy = 100, averageSeconds = 2f),
+                    session("2", accuracy = 80, averageSeconds = 3f),
+                    session("1", accuracy = 60, averageSeconds = 4f),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `readiness engine computes per-fact and per-table speed improvement percentages`() {
         val stats = mapOf(
             canonicalFactKey(7, 8) to FactStat(
