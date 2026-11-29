@@ -1061,10 +1061,12 @@ class PythagorasViewModel @JvmOverloads constructor(
         }
 
         _latestResult.value = result
+        val deadlineReached = oralDeadlineAtMs?.let { clockElapsedMs() >= it } == true
         _oralState.update {
             it.copy(
                 isRunning = false,
                 isFinished = true,
+                remainingSeconds = if (deadlineReached) 0 else it.remainingSeconds,
                 result = result,
             )
         }
