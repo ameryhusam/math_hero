@@ -201,6 +201,7 @@ class PythagorasViewModelTest {
         vm.recordOralVoiceAnswer(999)
 
         assertEquals(1, vm.oralState.value.wrongCount)
+        assertEquals(0, vm.oralState.value.completedFacts)
         assertEquals(firstFact.first, vm.oralState.value.currentTable)
         assertEquals(firstFact.second, vm.oralState.value.currentMultiplier)
 
@@ -210,6 +211,7 @@ class PythagorasViewModelTest {
         assertEquals(1, vm.oralState.value.correctCount)
         assertEquals(1, vm.oralState.value.wrongCount)
         assertEquals(2, vm.oralState.value.attempts.size)
+        assertEquals(1, vm.oralState.value.completedFacts)
         assertEquals(firstFact.second + 1, vm.oralState.value.currentMultiplier)
         vm.stopAllTimers()
     }
