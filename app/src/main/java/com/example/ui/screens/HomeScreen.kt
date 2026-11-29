@@ -79,6 +79,7 @@ import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.EmeraldFast
 import com.example.ui.theme.MidnightSapphire
 import com.example.ui.theme.RoyalSapphire
+import com.example.ui.theme.AppContentWidth
 import java.util.Locale
 
 @Composable
@@ -111,7 +112,7 @@ fun HomeScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 920.dp)
+                    .widthIn(max = AppContentWidth.wide)
                     .testTag("home_start_screen"),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
