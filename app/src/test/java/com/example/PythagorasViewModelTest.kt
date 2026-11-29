@@ -196,6 +196,7 @@ class PythagorasViewModelTest {
         fakeTimeMs += 1L
         vm.recordOralVoiceAnswer(6)
         assertTrue(vm.oralState.value.isFinished)
+        assertEquals(0, vm.oralState.value.remainingSeconds)
         assertEquals(1, vm.oralState.value.attempts.size)
         assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
 
