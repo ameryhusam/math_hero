@@ -145,7 +145,8 @@ class PythagorasViewModelTest {
         assertEquals(12, vm.oralState.value.currentMultiplier)
 
         fakeTimeMs += 500L
-        vm.submitOralStudentAnswer(144, usedVoice = true)
+        vm.submitOralStudentAnswer(0, usedVoice = true)
+        assertEquals(1, vm.oralState.value.wrongCount)
         assertEquals(61, vm.oralState.value.attempts.size)
         assertEquals(1, vm.oralState.value.currentTable)
         assertEquals(1, vm.oralState.value.currentMultiplier)
@@ -153,14 +154,15 @@ class PythagorasViewModelTest {
         fakeTimeMs += 500L
         vm.submitOralStudentAnswer(1, usedVoice = true)
         assertEquals(62, vm.oralState.value.attempts.size)
-        assertEquals(62, vm.oralState.value.correctCount)
+        assertEquals(61, vm.oralState.value.correctCount)
+        assertEquals(1, vm.oralState.value.wrongCount)
         assertFalse(vm.oralState.value.isFinished)
 
         // The one-minute timer, not the 60-fact opening phase, ends the challenge.
         vm.finishOralChallenge()
         assertTrue(vm.oralState.value.isFinished)
         assertEquals(62, vm.oralState.value.result?.answeredCount)
-        assertEquals(100, vm.oralState.value.result?.accuracyPercent)
+        assertEquals(98, vm.oralState.value.result?.accuracyPercent)
         assertTrue(vm.oralState.value.result?.passed == true)
         // 62 answers at 500 ms each span 31 seconds.
         assertEquals(31f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.01f)
