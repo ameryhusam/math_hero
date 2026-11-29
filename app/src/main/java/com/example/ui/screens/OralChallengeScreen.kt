@@ -82,6 +82,7 @@ import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -197,10 +198,17 @@ fun OralChallengeScreen(
                             contentDescription = stringResource(R.string.btn_back),
                         )
                     }
-                    Text(
-                        text = "التحدي الشفهي (60 سؤالاً افتتاحياً ثم عشوائي / دقيقة)",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        MathHeroMascot(size = 38.dp)
+                        Text(
+                            text = "التحدي الشفهي",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                     if (state.isRunning) {
                         val timerColor = when {
                             state.remainingSeconds <= 10 -> CrimsonError
