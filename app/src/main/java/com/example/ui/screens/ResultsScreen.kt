@@ -63,6 +63,7 @@ import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
 import com.example.domain.ReadinessReport
 import com.example.domain.SessionResult
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DeepIndigo
@@ -115,6 +116,8 @@ fun ResultsScreen(
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.btn_back))
                         }
                         Spacer(Modifier.width(4.dp))
+                        MathHeroMascot(size = 42.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.nav_history),
                             style = MaterialTheme.typography.titleLarge,
