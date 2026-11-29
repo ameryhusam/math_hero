@@ -111,7 +111,7 @@ fun HomeScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = 920.dp)
                     .testTag("home_start_screen"),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -173,34 +173,88 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. Direct Quick Launchers to Balloon & Adaptive Training Modes
+                // 3. Student-first dashboard: four clear, icon-led learning destinations.
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        QuickModeActionCard(
-                            title = "البالونات الصوتية",
-                            subtitle = "تحدّي النطق السريع",
-                            icon = Icons.Rounded.Celebration,
-                            gradient = listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED)),
-                            testTag = "quick_balloon_button",
-                            onClick = onStartBalloonGame,
-                            modifier = Modifier.weight(1f),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "اختر طريقة التدريب",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        QuickModeActionCard(
-                            title = "التدريب الذكي",
-                            subtitle = if (state.weakestTable != null) {
-                                "تقوية جدول ${state.weakestTable.table}"
-                            } else {
-                                "تدريب الجداول ٢–١٢"
-                            },
-                            icon = Icons.Rounded.Psychology,
-                            gradient = listOf(Color(0xFF065F46), EmeraldFast),
-                            testTag = "quick_training_button",
-                            onClick = onOpenTraining,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            QuickModeActionCard(
+                                title = "التدريب الشفوي",
+                                subtitle = "أجب بصوتك",
+                                icon = Icons.Rounded.Mic,
+                                gradient = listOf(Color(0xFF075985), Color(0xFF2563EB)),
+                                testTag = "quick_oral_training_button",
+                                onClick = { onStartWrittenMode(GameMode.ORAL_STAGE_1, null) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            QuickModeActionCard(
+                                title = "التدريب الكتابي",
+                                subtitle = "حلّ واكتب الإجابة",
+                                icon = Icons.Rounded.Bolt,
+                                gradient = listOf(Color(0xFF065F46), Color(0xFF10B981)),
+                                testTag = "quick_written_training_button",
+                                onClick = { onStartWrittenMode(GameMode.STAGE_1, null) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            QuickModeActionCard(
+                                title = "تسميع ٥ جداول",
+                                subtitle = "تحدّي التسميع الصوتي",
+                                icon = Icons.Rounded.EmojiEvents,
+                                gradient = listOf(Color(0xFFB45309), Color(0xFFF59E0B)),
+                                testTag = "quick_five_tables_button",
+                                onClick = onStartOralChallenge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            QuickModeActionCard(
+                                title = "لعبة البالونات",
+                                subtitle = "تعلّم والعب",
+                                icon = Icons.Rounded.Celebration,
+                                gradient = listOf(Color(0xFF6D28D9), Color(0xFF9333EA)),
+                                testTag = "quick_balloon_button",
+                                onClick = onStartBalloonGame,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenTraining)
+                                .testTag("quick_training_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Psychology, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("التدريب الذكي المخصص", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (state.weakestTable != null) "تقوية جدول ${state.weakestTable.table}" else "تدريب تكيفي للجداول ٢–١٢",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(Icons.Rounded.ExpandMore, contentDescription = null)
+                            }
+                        }
                     }
                 }
 
@@ -505,32 +559,40 @@ private fun QuickModeActionCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(gradient))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = ChampionshipGold, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Surface(
+                color = Color.White.copy(alpha = 0.16f),
+                shape = CircleShape,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.padding(9.dp).size(28.dp),
                 )
             }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
