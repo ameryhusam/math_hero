@@ -4,11 +4,13 @@ import android.content.SharedPreferences
 import com.example.data.PythagorasRepository
 import com.example.domain.AppUserMode
 import com.example.domain.GameMode
+import com.example.domain.DelayedFactReview
 import com.example.domain.SessionAttempt
 import com.example.domain.SessionResult
 import com.example.domain.SpeedTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -195,6 +197,101 @@ class PythagorasRepositoryTest {
         val repo2 = PythagorasRepository(InMemorySharedPreferences(backingMap))
         assertEquals("new", repo2.getSessionResults().firstOrNull()?.id)
         assertEquals(2, repo2.getSessionResults().size)
+    }
+
+    @Test
+    fun `oral challenge elapsed duration and delayed facts survive repository restart`() {
+        val backingMap = mutableMapOf<String, Any?>()
+        val repo1 = PythagorasRepository(InMemorySharedPreferences(backingMap))
+        val result = SessionResult(
+            id = "oral-duration",
+            studentName = "طالب",
+            mode = GameMode.ORAL_CHALLENGE,
+            correctCount = 56,
+            wrongCount = 6,
+            targetQuestions = 60,
+            answeredCount = 62,
+            accuracyPercent = 90,
+            avgTimeSec = 0.95f,
+            fastestTimeSec = 0.4f,
+            slowestTimeSec = 2.2f,
+            xpEarned = 120,
+            passed = true,
+            timestampMs = 1_700_000_000_000L,
+            delayedFacts = listOf(DelayedFactReview(7, 8, 2.2f, true)),
+            elapsedTimeSec = 60f,
+        )
+
+        repo1.recordSession(result, emptyList(), sessionMaxStreak = 8)
+        val restored = PythagorasRepository(InMemorySharedPreferences(backingMap))
+            .getSessionResults()
+            .single()
+
+        assertEquals(62, restored.answeredCount)
+        assertEquals(90, restored.accuracyPercent)
+        assertEquals(60f, restored.elapsedTimeSec ?: -1f, 0.001f)
+        assertEquals(1, restored.delayedFacts.size)
+        assertEquals("7x8", "${restored.delayedFacts.single().a}x${restored.delayedFacts.single().b}")
+    }
+
+    @Test
+    fun `legacy session result without elapsed duration remains readable`() {
+        val backingMap = mutableMapOf<String, Any?>()
+        val legacyRecord = listOf(
+            "legacy-oral",
+            "طالب",
+            GameMode.ORAL_CHALLENGE.id,
+            "54",
+            "6",
+            "60",
+            "60",
+            "90",
+            "1.0",
+            "0.5",
+            "2.0",
+            "60",
+            "true",
+            "1700000000000",
+            "",
+        ).joinToString("")
+        backingMap["session_results_v2"] = legacyRecord
+
+        val restored = PythagorasRepository(InMemorySharedPreferences(backingMap))
+            .getSessionResults()
+            .single()
+
+        assertEquals("legacy-oral", restored.id)
+        assertEquals(60, restored.answeredCount)
+        assertNull(restored.elapsedTimeSec)
+    }
+
+    @Test
+    fun `oral challenge qualification uses minimum volume and total answer accuracy`() {
+        assertFalse(
+            PythagorasRepository.evaluateQualification(
+                GameMode.ORAL_CHALLENGE, 53, 53, 90
+            )
+        )
+        assertFalse(
+            PythagorasRepository.evaluateQualification(
+                GameMode.ORAL_CHALLENGE, 48, 54, 90
+            )
+        )
+        assertTrue(
+            PythagorasRepository.evaluateQualification(
+                GameMode.ORAL_CHALLENGE, 49, 54, 90
+            )
+        )
+        assertTrue(
+            PythagorasRepository.evaluateQualification(
+                GameMode.ORAL_CHALLENGE, 56, 62, 90
+            )
+        )
+        assertFalse(
+            PythagorasRepository.evaluateQualification(
+                GameMode.ORAL_CHALLENGE, 55, 62, 90
+            )
+        )
     }
 
     @Test
