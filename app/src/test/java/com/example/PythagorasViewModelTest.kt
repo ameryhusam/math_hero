@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import com.example.data.PythagorasRepository
 import com.example.domain.GameMode
+import com.example.domain.canonicalFactKey
+import kotlin.random.Random
 import com.example.ui.PythagorasViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -118,8 +120,7 @@ class PythagorasViewModelTest {
         val vm = createViewModel()
         var fakeTimeMs = 5_000L
         vm.clockElapsedMs = { fakeTimeMs }
-        val randomFacts = listOf(12 to 12, 1 to 1).iterator()
-        vm.oralRandomFact = { randomFacts.next() }
+        vm.oralQuestionDeck = com.example.domain.OralQuestionDeck(Random(2026))
 
         vm.prepareOralChallenge(startTable = 3)
         vm.startOralChallenge()
@@ -140,19 +141,27 @@ class PythagorasViewModelTest {
         assertFalse(vm.oralState.value.isFinished)
         assertTrue(vm.oralState.value.isBonusRound)
         assertEquals(60, vm.oralState.value.completedFacts)
-        // Random phase must include any table from 1 through 12, not just the opening range.
-        assertEquals(12, vm.oralState.value.currentTable)
-        assertEquals(12, vm.oralState.value.currentMultiplier)
+        // Random phase draws valid facts across the complete 1..12 matrix.
+        val firstRandom = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        assertTrue(firstRandom.first in 1..12)
+        assertTrue(firstRandom.second in 1..12)
 
         fakeTimeMs += 500L
         vm.submitOralStudentAnswer(0, usedVoice = true)
         assertEquals(1, vm.oralState.value.wrongCount)
         assertEquals(61, vm.oralState.value.attempts.size)
-        assertEquals(1, vm.oralState.value.currentTable)
-        assertEquals(1, vm.oralState.value.currentMultiplier)
+
+        val secondRandom = vm.oralState.value.currentTable to vm.oralState.value.currentMultiplier
+        assertTrue(secondRandom.first in 1..12)
+        assertTrue(secondRandom.second in 1..12)
+        assertFalse(
+            "The shuffled bonus deck must not repeat a multiplication fact within one cycle",
+            canonicalFactKey(firstRandom.first, firstRandom.second) ==
+                canonicalFactKey(secondRandom.first, secondRandom.second),
+        )
 
         fakeTimeMs += 500L
-        vm.submitOralStudentAnswer(1, usedVoice = true)
+        vm.submitOralStudentAnswer(secondRandom.first * secondRandom.second, usedVoice = true)
         assertEquals(62, vm.oralState.value.attempts.size)
         assertEquals(61, vm.oralState.value.correctCount)
         assertEquals(1, vm.oralState.value.wrongCount)
