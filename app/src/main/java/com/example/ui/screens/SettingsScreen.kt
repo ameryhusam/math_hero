@@ -56,6 +56,7 @@ import com.example.R
 import com.example.domain.AppUserMode
 import com.example.ui.HomeUiState
 import com.example.ui.theme.EmeraldFast
+import com.example.ui.theme.AppContentWidth
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -92,7 +93,7 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = AppContentWidth.standard),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {

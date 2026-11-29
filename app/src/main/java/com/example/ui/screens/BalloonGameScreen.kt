@@ -82,19 +82,22 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
-import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.BalloonGameUiState
 import com.example.ui.BalloonItem
 import com.example.ui.PopEffect
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -256,10 +259,16 @@ fun BalloonGameScreen(
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        MathHeroMascot(size = 32.dp)
                         Text(
                             text = "🎈 بالونات التحدي الصوتي",
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = Color.White,
                             fontWeight = FontWeight.ExtraBold,
                         )
@@ -645,8 +654,6 @@ private fun BalloonNode(
     modifier: Modifier = Modifier,
 ) {
     val baseColor = balloonPalette[balloon.colorIndex % balloonPalette.size]
-    val aTxt = if (arabicNumerals) toArabicDigits(balloon.question.a.toString()) else balloon.question.a.toString()
-    val bTxt = if (arabicNumerals) toArabicDigits(balloon.question.b.toString()) else balloon.question.b.toString()
 
     Box(
         modifier = modifier,
@@ -701,31 +708,23 @@ private fun BalloonNode(
                 .height(100.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Row(
+            Text(
+                text = formatMultiplicationEquation(
+                    balloon.question.a,
+                    balloon.question.b,
+                    result = null,
+                    arabicNumeralsEnabled = arabicNumerals,
+                    showEquals = false,
+                ),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 23.sp,
+                    textDirection = TextDirection.Ltr,
+                ),
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // RTL order: first factor on the right, second factor on the left.
-                Text(
-                    text = aTxt,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    text = " × ",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    text = bTxt,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
+            )
         }
     }
 }

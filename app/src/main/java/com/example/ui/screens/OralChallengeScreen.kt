@@ -70,6 +70,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,9 +79,11 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.AppUserMode
 import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -195,10 +199,19 @@ fun OralChallengeScreen(
                             contentDescription = stringResource(R.string.btn_back),
                         )
                     }
-                    Text(
-                        text = "التحدي الشفهي (60 سؤالاً افتتاحياً ثم عشوائي / دقيقة)",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        MathHeroMascot(size = 34.dp)
+                        Text(
+                            text = "التحدي الشفهي",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (state.isRunning) {
                         val timerColor = when {
                             state.remainingSeconds <= 10 -> CrimsonError
@@ -441,8 +454,16 @@ fun OralChallengeScreen(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 val shownAnswer = "؟"
                                 Text(
-                                    text = "${displayDigits(state.currentTable.toString())} × ${displayDigits(state.currentMultiplier.toString())} = $shownAnswer",
-                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                                    text = formatMultiplicationEquation(
+                                        state.currentTable,
+                                        state.currentMultiplier,
+                                        result = shownAnswer,
+                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                    ),
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 42.sp,
+                                        textDirection = TextDirection.Ltr,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.testTag("oral_equation_text"),
                                 )

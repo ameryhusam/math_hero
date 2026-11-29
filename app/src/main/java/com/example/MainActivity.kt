@@ -21,8 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,13 +92,13 @@ private val TopLevelTabs = listOf(
     ),
     TopLevelTab(
         route = ROUTE_TRAINING,
-        label = "التدريب والبالونات",
+        label = "التدريب",
         icon = Icons.Rounded.SportsEsports,
         testTag = "nav_tab_training",
     ),
     TopLevelTab(
         route = ROUTE_MASTERY,
-        label = "الإتقان والنتائج",
+        label = "الإتقان",
         icon = Icons.Rounded.Insights,
         testTag = "nav_tab_mastery",
     ),
@@ -210,6 +212,11 @@ fun PythagorasApp(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
                                     modifier = Modifier.testTag(tab.testTag),
                                 )
                             }
@@ -240,6 +247,11 @@ fun PythagorasApp(
                                     onClick = { navigateToTab(tab.route) },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
                                     label = { Text(tab.label, maxLines = 1) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
                                     modifier = Modifier.testTag(tab.testTag),
                                 )
                             }

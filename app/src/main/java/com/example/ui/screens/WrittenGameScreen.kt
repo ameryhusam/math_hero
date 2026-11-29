@@ -84,6 +84,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,10 +94,12 @@ import com.example.R
 import com.example.domain.MemoryTricksEngine
 import com.example.domain.SpeedTier
 import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.AnswerFeedback
 import com.example.ui.WrittenGameUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -255,16 +259,25 @@ fun WrittenGameScreen(
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (state.focusTable != null) {
-                                "تدريب جدول ${displayDigits(state.focusTable.toString())}"
-                            } else {
-                                state.mode.arabicTitle
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MathHeroMascot(size = 30.dp)
+                            Text(
+                                text = if (state.focusTable != null) {
+                                    "تدريب جدول ${displayDigits(state.focusTable.toString())}"
+                                } else {
+                                    state.mode.arabicTitle
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -583,23 +596,16 @@ fun WrittenGameScreen(
                                                 modifier = Modifier.testTag("question_equation_text"),
                                             ) {
                                                 Text(
-                                                    text = displayDigits(q.a.toString()),
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp),
-                                                    color = RoyalSapphire,
-                                                )
-                                                Text(
-                                                    text = " × ",
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
-                                                    color = DelayAmber,
-                                                )
-                                                Text(
-                                                    text = displayDigits(q.b.toString()),
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp),
-                                                    color = EmeraldFast,
-                                                )
-                                                Text(
-                                                    text = " = ",
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
+                                                    text = formatMultiplicationEquation(
+                                                        q.a,
+                                                        q.b,
+                                                        result = null,
+                                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                                    ),
+                                                    style = MaterialTheme.typography.displayLarge.copy(
+                                                        fontSize = 48.sp,
+                                                        textDirection = TextDirection.Ltr,
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 Surface(
@@ -609,7 +615,10 @@ fun WrittenGameScreen(
                                                 ) {
                                                     Text(
                                                         text = if (state.currentInput.isEmpty()) "؟" else displayDigits(state.currentInput),
-                                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                                                        style = MaterialTheme.typography.displayLarge.copy(
+                                                            fontSize = 42.sp,
+                                                            textDirection = TextDirection.Ltr,
+                                                        ),
                                                         color = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier
                                                             .padding(horizontal = 18.dp, vertical = 4.dp)
@@ -1107,8 +1116,13 @@ private fun MemoryTrickFeedbackCard(
                     ),
             ) {
                 Text(
-                    text = "${display(feedback.question.a)} × ${display(feedback.question.b)} = ${display(feedback.question.answer)}",
-                    style = MaterialTheme.typography.displayMedium,
+                    text = formatMultiplicationEquation(
+                        feedback.question.a,
+                        feedback.question.b,
+                        result = display(feedback.question.answer),
+                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                    ),
+                    style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
