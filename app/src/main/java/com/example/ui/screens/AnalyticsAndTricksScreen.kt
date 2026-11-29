@@ -66,6 +66,7 @@ import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.EmeraldFast
+import com.example.ui.theme.AppContentWidth
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -106,7 +107,7 @@ fun AnalyticsAndTricksScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = AppContentWidth.standard),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
