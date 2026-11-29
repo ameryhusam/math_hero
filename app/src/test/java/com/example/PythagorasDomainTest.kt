@@ -62,6 +62,13 @@ class PythagorasDomainTest {
         assertTrue(PythagorasRepository.evaluateQualification(GameMode.STAGE_3, correctCount = 27, answeredCount = 30, passThresholdPercent = 90))
         // 26 out of 30 does not meet 90%
         assertFalse(PythagorasRepository.evaluateQualification(GameMode.STAGE_3, correctCount = 26, answeredCount = 30, passThresholdPercent = 90))
+
+        // Oral challenge: at least 54 answers are required, and accuracy is
+        // measured against all submitted answers, including attempts beyond 60.
+        assertTrue(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 54, answeredCount = 60, passThresholdPercent = 90))
+        assertFalse(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 54, answeredCount = 100, passThresholdPercent = 90))
+        assertTrue(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 90, answeredCount = 100, passThresholdPercent = 90))
+        assertFalse(PythagorasRepository.evaluateQualification(GameMode.ORAL_CHALLENGE, correctCount = 53, answeredCount = 60, passThresholdPercent = 90))
     }
 
     @Test
