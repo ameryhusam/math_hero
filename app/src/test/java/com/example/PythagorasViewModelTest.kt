@@ -323,6 +323,9 @@ class PythagorasViewModelTest {
 
         vm.startBalloonGame()
 
+        // Capture the initial game speed before advancing the simulation ticks.
+        val initialSpeed = vm.balloonState.value.speedMultiplier
+
         // Visible balloons must never share the same numeric result.
         repeat(90) {
             vm.tickBalloons()
@@ -344,7 +347,6 @@ class PythagorasViewModelTest {
             assertEquals(remainingResults.size, remainingResults.distinct().size)
         }
 
-        val initialSpeed = vm.balloonState.value.speedMultiplier
         assertEquals(1.0f, initialSpeed, 0.01f)
 
         // Answer 15 balloons quickly via voice -> speed should increase, usedVoice=true, unlock BALLOON_HUNTER
