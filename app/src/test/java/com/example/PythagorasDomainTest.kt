@@ -30,6 +30,25 @@ class PythagorasDomainTest {
     }
 
     @Test
+    fun `timed competition stages retain table one when training exclusion is enabled`() {
+        val engine = AdaptiveQuestionEngine(Random(77))
+        val page = engine.generatePage(
+            size = 78,
+            mode = GameMode.STAGE_3,
+            statsByKey = emptyMap(),
+            delayThresholdMs = 3500L,
+            excludeTableOne = true,
+        )
+
+        assertEquals(78, page.size)
+        assertEquals(78, page.map { it.key }.distinct().size)
+        assertTrue("Timed stages must include table 1", page.any { it.a == 1 || it.b == 1 })
+        (1..12).forEach { table ->
+            assertTrue("Expected table $table to appear in the full timed-stage pool", page.any { it.a == table || it.b == table })
+        }
+    }
+
+    @Test
     fun `adaptive engine detects weakest delayed table and prioritizes it`() {
         val engine = AdaptiveQuestionEngine(Random(7))
         val stats = mutableMapOf<String, FactStat>()
