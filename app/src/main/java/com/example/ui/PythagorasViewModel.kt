@@ -990,7 +990,6 @@ class PythagorasViewModel @JvmOverloads constructor(
         oralSubmitLock = true
         oralTimerJob?.cancel()
         oralStopwatchJob?.cancel()
-        oralSubmitLock = true
 
         val attempts = state.attempts
         val answered = attempts.size
