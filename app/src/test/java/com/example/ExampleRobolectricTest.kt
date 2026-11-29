@@ -252,8 +252,8 @@ class PythagorasRepositoryTest {
             "60",
             "true",
             "1700000000000",
-            "",
-        ).joinToString("")
+            "7,8,2.2,true",
+        ).joinToString("\u001F")
         backingMap["session_results_v2"] = legacyRecord
 
         val restored = PythagorasRepository(InMemorySharedPreferences(backingMap))
@@ -262,6 +262,7 @@ class PythagorasRepositoryTest {
 
         assertEquals("legacy-oral", restored.id)
         assertEquals(60, restored.answeredCount)
+        assertEquals(1, restored.delayedFacts.size)
         assertNull(restored.elapsedTimeSec)
     }
 
