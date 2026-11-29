@@ -220,6 +220,7 @@ class PythagorasViewModel @JvmOverloads constructor(
     private var questionPresentedAtMs: Long = 0L
     private var questionSubmitLock: Boolean = false
     private var oralPresentedAtMs: Long = 0L
+    private var oralStartedAtMs: Long = 0L
     private var oralSubmitLock: Boolean = false
     private var nextBalloonId: Long = 1L
 
@@ -810,6 +811,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         stopAllTimers()
         val safeStart = startTable.coerceIn(1, 8)
         oralSubmitLock = false
+        oralStartedAtMs = 0L
         _newlyUnlockedBadges.value = emptyList()
         _oralState.value = OralGameUiState(
             startTable = safeStart,
@@ -833,7 +835,8 @@ class PythagorasViewModel @JvmOverloads constructor(
     fun startOralChallenge() {
         val current = _oralState.value
         prepareOralChallenge(current.startTable)
-        oralPresentedAtMs = clockElapsedMs()
+        oralStartedAtMs = clockElapsedMs()
+        oralPresentedAtMs = oralStartedAtMs
         _oralState.update { it.copy(isRunning = true) }
 
         oralTimerJob?.cancel()
@@ -970,7 +973,11 @@ class PythagorasViewModel @JvmOverloads constructor(
         val wrong = state.wrongCount
         // Accuracy is based on attempted answers; the 60-question target is not its denominator.
         val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / answered).toInt()
-        val elapsedTimeSec = ((clockElapsedMs() - oralPresentedAtMs).coerceAtLeast(0L) / 1000f)
+        // Total challenge duration must use the start timestamp, not the current
+        // question timestamp (which is reset after every accepted answer).
+        val elapsedTimeSec = if (oralStartedAtMs > 0L) {
+            (clockElapsedMs() - oralStartedAtMs).coerceAtLeast(0L) / 1000f
+        } else 0f
         val avgTimeSec = if (attempts.isNotEmpty()) {
             (attempts.sumOf { it.responseTimeMs }.toFloat() / attempts.size) / 1000f
         } else 0f
