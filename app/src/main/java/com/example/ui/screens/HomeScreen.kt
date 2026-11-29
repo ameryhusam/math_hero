@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,10 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +70,7 @@ import com.example.R
 import com.example.domain.AppUserMode
 import com.example.domain.GameMode
 import com.example.ui.HomeUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.DelayAmber
@@ -472,19 +470,13 @@ private fun CompactMainMenuHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_pythagoras_logo),
-                        contentDescription = "شعار مسابقة فيثاغورث",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(ChampionshipGold.copy(alpha = 0.2f)),
+                    MathHeroMascot(
+                        modifier = Modifier.size(66.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "مسابقة فيثاغورث",
+                            text = "بطل الرياضيات",
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                             fontWeight = FontWeight.ExtraBold,
