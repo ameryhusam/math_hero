@@ -69,6 +69,7 @@ import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.EmeraldFast
 import com.example.ui.theme.MidnightSapphire
+import com.example.ui.theme.AppContentWidth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,7 +99,7 @@ fun ResultsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = AppContentWidth.standard),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
