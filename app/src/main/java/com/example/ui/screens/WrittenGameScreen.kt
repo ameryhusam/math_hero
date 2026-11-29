@@ -98,6 +98,7 @@ import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.AnswerFeedback
 import com.example.ui.WrittenGameUiState
+import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
@@ -257,16 +258,22 @@ fun WrittenGameScreen(
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (state.focusTable != null) {
-                                "تدريب جدول ${displayDigits(state.focusTable.toString())}"
-                            } else {
-                                state.mode.arabicTitle
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MathHeroMascot(size = 34.dp)
+                            Text(
+                                text = if (state.focusTable != null) {
+                                    "تدريب جدول ${displayDigits(state.focusTable.toString())}"
+                                } else {
+                                    state.mode.arabicTitle
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
