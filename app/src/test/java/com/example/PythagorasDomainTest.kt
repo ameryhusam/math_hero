@@ -363,6 +363,15 @@ class PythagorasDomainTest {
         (1..12).forEach { factor ->
             assertEquals("Each table must participate in exactly 12 unique facts", 12, operandOccurrences[factor])
         }
+        val firstFactorOccurrences = (1..12).associateWith { factor ->
+            questions.count { it.a == factor }
+        }
+        (1..12).forEach { factor ->
+            assertTrue(
+                "Each table should be selected as the leading factor 6 or 7 times per cycle",
+                firstFactorOccurrences.getValue(factor) in 6..7,
+            )
+        }
 
         val lastQuestion = questions.last()
         val firstQuestionOfNextCycle = deck.next(lastQuestion)
