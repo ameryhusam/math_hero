@@ -30,22 +30,35 @@ jobs:
       - name: Verify Gradle Wrapper
         run: ./gradlew --version
 
+      - name: Generate and verify CI Debug Keystore
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/debug.keystore"
+          rm -f "$KEYSTORE_PATH"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass android -alias androiddebugkey
+          echo "Verified CI keystore at: $KEYSTORE_PATH"
+
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Generate CI Debug Keystore
+      - name: Verify signing input before APK build
+        shell: bash
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          set -euo pipefail
+          test -s "$GITHUB_WORKSPACE/debug.keystore"
+          test -f "$GITHUB_WORKSPACE/debug.keystore"
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug
