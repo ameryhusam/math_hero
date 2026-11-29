@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,13 +25,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -47,7 +43,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +69,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -82,7 +76,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.AppUserMode
-import com.example.domain.toArabicDigits
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
@@ -90,7 +83,6 @@ import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.EmeraldFast
-import com.example.ui.theme.RoyalSapphire
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -104,7 +96,6 @@ fun OralChallengeScreen(
     onStartOral: () -> Unit,
     onTeacherMarkWrong: () -> Unit,
     onVoiceAnswer: (Int) -> Unit,
-    onOralTypedAnswer: (Int) -> Unit,
     onFinishEarly: () -> Unit,
     onExit: () -> Unit,
     onNavigateToResult: () -> Unit,
@@ -113,10 +104,6 @@ fun OralChallengeScreen(
     val voiceManager = remember(context) { VoiceAnswerManager(context) }
     val voiceState by voiceManager.voiceState.collectAsState()
     val voiceLang by voiceManager.language.collectAsState()
-    var typedInput by remember(state.currentTable, state.currentMultiplier, state.isRunning) {
-        mutableStateOf("")
-    }
-
     DisposableEffect(Unit) {
         onDispose { voiceManager.destroy() }
     }
@@ -133,15 +120,14 @@ fun OralChallengeScreen(
     // next question after a manual answer.
     LaunchedEffect(state.currentTable, state.currentMultiplier, state.isRunning, state.isFinished) {
         if (state.isRunning && !state.isFinished) {
-            val expected = state.currentTable * state.currentMultiplier
-            voiceManager.updateExpectedAnswer(expected)
+            // Do not bias recognition with the expected answer; evaluate the spoken number itself.
+            voiceManager.updateExpectedAnswer(null)
             val hasPerm = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
-                voiceManager.startListening(expectedAnswer = expected, continuous = true) { spoken, _ ->
-                    voiceManager.cancel()
+                voiceManager.startListening(expectedAnswer = null, continuous = true) { spoken, _ ->
                     onVoiceAnswer(spoken)
                 }
             } else {
@@ -157,10 +143,9 @@ fun OralChallengeScreen(
     ) { granted ->
         if (granted) {
             voiceManager.startListening(
-                expectedAnswer = state.currentTable * state.currentMultiplier,
+                expectedAnswer = null,
                 continuous = true,
             ) { spoken, _ ->
-                voiceManager.cancel()
                 onVoiceAnswer(spoken)
             }
         }
@@ -317,9 +302,9 @@ fun OralChallengeScreen(
                             )
                             Text(
                                 text = if (userMode == AppUserMode.STUDENT) {
-                                    "في وضع الطالب: انطق الإجابات بصوتك أو أدخلها باللوحة دون إظهار النواتج، ويتم التصحيح فقط إذا كان الحل صحيحاً."
+                                    "في وضع الطالب: اختبار صوتي فقط؛ انطق ناتج كل مسألة، وتبقى المسألة حتى تنطق الإجابة الصحيحة."
                                 } else {
-                                    "في وضع المعلم: لا تُظهر النواتج، ويتم التصحيح بالتحقق من الحل صوتياً أو رقمياً مع خيار تسجيل التردد والخطأ."
+                                    "في وضع المعلم: استمع لإجابة الطالب، ويمكن تسجيل التردد أو الخطأ دون استخدام لوحة أرقام."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -453,9 +438,7 @@ fun OralChallengeScreen(
                             }
 
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                val shownAnswer = if (typedInput.isNotEmpty()) {
-                                    displayDigits(typedInput)
-                                } else "?"
+                                val shownAnswer = "؟"
                                 Text(
                                     text = "${displayDigits(state.currentTable.toString())} × ${displayDigits(state.currentMultiplier.toString())} = $shownAnswer",
                                     style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
@@ -498,10 +481,9 @@ fun OralChallengeScreen(
                                             ) == PackageManager.PERMISSION_GRANTED
                                             if (hasPerm) {
                                                 voiceManager.startListening(
-                                                    expectedAnswer = state.currentTable * state.currentMultiplier,
+                                                    expectedAnswer = null,
                                                     continuous = true,
                                                 ) { spoken, _ ->
-                                                    voiceManager.cancel()
                                                     onVoiceAnswer(spoken)
                                                 }
                                             } else {
@@ -527,7 +509,7 @@ fun OralChallengeScreen(
                                         is VoiceUiState.Listening -> "جارٍ الاستماع للتسميع…"
                                         is VoiceUiState.Error -> (voiceState as VoiceUiState.Error).message
                                         is VoiceUiState.Unavailable -> (voiceState as VoiceUiState.Unavailable).message
-                                        else -> "انطق الناتج بصوتك أو أدخله للتحقق من صحته"
+                                        else -> "انطق ناتج المسألة بصوتك؛ لن تنتقل حتى تجيب إجابة صحيحة"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
@@ -538,61 +520,23 @@ fun OralChallengeScreen(
                         }
                     }
 
-                    // Both Student & Teacher Modes verify solutions strictly against the true answer
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-                    ) {
-                        CompactStudentOralKeypad(
-                            arabicNumeralsEnabled = arabicNumeralsEnabled,
-                            currentInput = typedInput,
-                            expectedDigits = (state.currentTable * state.currentMultiplier).toString().length,
-                            onDigitClick = { digit ->
-                                if (typedInput.length < 3 && !(typedInput.isEmpty() && digit == '0')) {
-                                    val next = typedInput + digit
-                                    if (next.length == (state.currentTable * state.currentMultiplier).toString().length) {
-                                        next.toIntOrNull()?.let {
-                                            voiceManager.cancel()
-                                            onOralTypedAnswer(it)
-                                        }
-                                        typedInput = ""
-                                    } else {
-                                        typedInput = next
-                                    }
-                                }
+                    // Voice-only oral assessment: the student never sees a numeric keypad.
+                    if (userMode == AppUserMode.TEACHER) {
+                        Button(
+                            onClick = {
+                                voiceManager.cancel()
+                                onTeacherMarkWrong()
                             },
-                            onBackspaceClick = {
-                                if (typedInput.isNotEmpty()) typedInput = typedInput.dropLast(1)
-                            },
-                            onSubmitClick = {
-                                typedInput.toIntOrNull()?.let {
-                                    voiceManager.cancel()
-                                    onOralTypedAnswer(it)
-                                }
-                                typedInput = ""
-                            },
-                        )
-
-                        if (userMode == AppUserMode.TEACHER) {
-                            Button(
-                                onClick = {
-                                    typedInput = ""
-                                    voiceManager.cancel()
-                                    onTeacherMarkWrong()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("oral_wrong_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonError),
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("تسجيل تردد / خطأ", style = MaterialTheme.typography.titleMedium)
-                            }
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("oral_wrong_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonError),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("تسجيل تردد / خطأ", style = MaterialTheme.typography.titleMedium)
                         }
                     }
 
@@ -608,87 +552,6 @@ fun OralChallengeScreen(
                         Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("إنهاء وعرض النتيجة")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactStudentOralKeypad(
-    arabicNumeralsEnabled: Boolean,
-    currentInput: String,
-    expectedDigits: Int,
-    onDigitClick: (Char) -> Unit,
-    onBackspaceClick: () -> Unit,
-    onSubmitClick: () -> Unit,
-) {
-    val labelForDigit: (Char) -> String = { d ->
-        if (arabicNumeralsEnabled) toArabicDigits(d.toString()) else d.toString()
-    }
-    val rows = listOf(
-        listOf('1', '2', '3', '4', '5'),
-        listOf('6', '7', '8', '9', '0'),
-    )
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            rows.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    row.forEach { d ->
-                        FilledTonalButton(
-                            onClick = { onDigitClick(d) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("oral_keypad_$d"),
-                            contentPadding = PaddingValues(0.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = RoyalSapphire.copy(alpha = 0.14f),
-                                contentColor = RoyalSapphire,
-                            ),
-                        ) {
-                            Text(
-                                text = labelForDigit(d),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    }
-                }
-            }
-            if (expectedDigits > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onBackspaceClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("oral_keypad_backspace"),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "حذف")
-                    }
-                    Button(
-                        onClick = onSubmitClick,
-                        enabled = currentInput.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(2f)
-                            .height(48.dp)
-                            .testTag("oral_keypad_submit"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldFast),
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("تأكيد")
                     }
                 }
             }
