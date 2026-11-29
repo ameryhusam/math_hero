@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.PythagorasRepository
 import com.example.domain.AchievementBadge
 import com.example.domain.AdaptiveQuestionEngine
+import com.example.domain.OralQuestionDeck
 import com.example.domain.AppUserMode
 import com.example.domain.DailyProgressRecord
 import com.example.domain.DelayedFactReview
@@ -127,6 +128,7 @@ data class OralGameUiState(
     val currentTableOffset: Int = 0,
     val currentMultiplier: Int = 1,
     val isBonusRound: Boolean = false,
+    val currentTableNumber: Int? = null,
     val remainingSeconds: Int = 60,
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
@@ -139,7 +141,7 @@ data class OralGameUiState(
     val isFinished: Boolean = false,
     val result: SessionResult? = null,
 ) {
-    val currentTable: Int get() = startTable + currentTableOffset
+    val currentTable: Int get() = currentTableNumber ?: (startTable + currentTableOffset)
     val totalFacts: Int get() = 60
     val completedFacts: Int get() = attempts.size
     val consecutiveTablesLabel: String
@@ -222,9 +224,7 @@ class PythagorasViewModel @JvmOverloads constructor(
     private var questionSubmitLock: Boolean = false
     private var oralPresentedAtMs: Long = 0L
     private var oralStartedAtMs: Long = 0L
-    internal var oralRandomFact: () -> Pair<Int, Int> = {
-        kotlin.random.Random.nextInt(1, 13) to kotlin.random.Random.nextInt(1, 13)
-    }
+    internal var oralQuestionDeck: OralQuestionDeck = OralQuestionDeck()
     private var oralSubmitLock: Boolean = false
     private var nextBalloonId: Long = 1L
 
@@ -816,6 +816,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         val safeStart = startTable.coerceIn(1, 8)
         oralSubmitLock = false
         oralStartedAtMs = 0L
+        oralQuestionDeck.reset()
         _newlyUnlockedBadges.value = emptyList()
         _oralState.value = OralGameUiState(
             startTable = safeStart,
@@ -823,6 +824,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             currentTableOffset = 0,
             currentMultiplier = 1,
             isBonusRound = false,
+            currentTableNumber = null,
             remainingSeconds = 60,
             correctCount = 0,
             wrongCount = 0,
@@ -930,17 +932,23 @@ class PythagorasViewModel @JvmOverloads constructor(
 
         val completedInitialTables = !state.isBonusRound &&
             state.currentTableOffset == 4 && state.currentMultiplier == 12
-        val nextFact = when {
-            state.isBonusRound || completedInitialTables -> oralRandomFact()
-            state.currentMultiplier < 12 -> state.currentTable to (state.currentMultiplier + 1)
-            else -> (state.currentTable + 1) to 1
+        val nextQuestion = if (state.isBonusRound || completedInitialTables) {
+            oralQuestionDeck.next(MultiplicationQuestion(table, multiplier))
+        } else {
+            val nextFact = if (state.currentMultiplier < 12) {
+                state.currentTable to (state.currentMultiplier + 1)
+            } else {
+                (state.currentTable + 1) to 1
+            }
+            MultiplicationQuestion(nextFact.first, nextFact.second)
         }
         oralPresentedAtMs = clockElapsedMs()
         oralSubmitLock = false
         _oralState.update {
             it.copy(
-                currentTableOffset = nextFact.first - state.startTable,
-                currentMultiplier = nextFact.second,
+                currentTableOffset = if (state.isBonusRound || completedInitialTables) state.currentTableOffset else nextQuestion.a - state.startTable,
+                currentMultiplier = nextQuestion.b,
+                currentTableNumber = if (state.isBonusRound || completedInitialTables) nextQuestion.a else null,
                 isBonusRound = state.isBonusRound || completedInitialTables,
                 correctCount = newCorrect,
                 wrongCount = newWrong,
