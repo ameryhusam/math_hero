@@ -897,7 +897,8 @@ class PythagorasViewModel @JvmOverloads constructor(
             isCorrect = isCorrect,
             spokenValue = answer,
             usedVoice = usedVoice,
-            feedbackText = if (isCorrect) "✓ $answer صحيح!" else "✗ $answer غير صحيح",
+            feedbackText = if (isCorrect) "✓ $answer صحيح!" else "✗ إجابة غير صحيحة، حاول مجدداً",
+            advanceQuestion = isCorrect || !usedVoice,
         )
     }
 
@@ -915,6 +916,7 @@ class PythagorasViewModel @JvmOverloads constructor(
         spokenValue: Int? = null,
         usedVoice: Boolean = false,
         feedbackText: String? = null,
+        advanceQuestion: Boolean = true,
     ) {
         val state = _oralState.value
         if (!state.isRunning || state.isFinished || oralSubmitLock) return
@@ -944,17 +946,16 @@ class PythagorasViewModel @JvmOverloads constructor(
         )
         val updatedAttempts = state.attempts + attempt
 
-        val completedInitialTables = !state.isBonusRound &&
+        val completedInitialTables = advanceQuestion && !state.isBonusRound &&
             state.currentTableOffset == 4 && state.currentMultiplier == 12
-        val nextQuestion = if (state.isBonusRound || completedInitialTables) {
-            oralQuestionDeck.next(MultiplicationQuestion(table, multiplier))
-        } else {
-            val nextFact = if (state.currentMultiplier < 12) {
-                state.currentTable to (state.currentMultiplier + 1)
-            } else {
-                (state.currentTable + 1) to 1
-            }
-            MultiplicationQuestion(nextFact.first, nextFact.second)
+        val nextQuestion = when {
+            !advanceQuestion -> MultiplicationQuestion(table, multiplier)
+            state.isBonusRound || completedInitialTables ->
+                oralQuestionDeck.next(MultiplicationQuestion(table, multiplier))
+            state.currentMultiplier < 12 ->
+                MultiplicationQuestion(state.currentTable, state.currentMultiplier + 1)
+            else ->
+                MultiplicationQuestion(state.currentTable + 1, 1)
         }
         oralPresentedAtMs = clockElapsedMs()
         oralSubmitLock = false
