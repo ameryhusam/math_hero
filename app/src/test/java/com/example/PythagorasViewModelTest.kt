@@ -210,6 +210,24 @@ class PythagorasViewModelTest {
     }
 
     @Test
+    fun `oral result duration is capped when finalization is dispatched late`() {
+        val vm = createViewModel()
+        var fakeTimeMs = 30_000L
+        vm.clockElapsedMs = { fakeTimeMs }
+
+        vm.prepareOralChallenge(startTable = 2)
+        vm.startOralChallenge()
+        fakeTimeMs += 60_500L
+
+        vm.finishOralChallenge()
+
+        assertTrue(vm.oralState.value.isFinished)
+        assertEquals(0, vm.oralState.value.remainingSeconds)
+        assertEquals(60f, vm.oralState.value.result?.elapsedTimeSec ?: -1f, 0.001f)
+        vm.stopAllTimers()
+    }
+
+    @Test
     fun `oral teacher wrong mark at deadline is not counted as an attempt`() {
         val vm = createViewModel()
         var fakeTimeMs = 20_000L
