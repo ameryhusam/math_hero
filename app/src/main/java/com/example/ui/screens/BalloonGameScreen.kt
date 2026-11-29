@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
-import com.example.domain.toArabicDigits
 import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
@@ -647,8 +646,6 @@ private fun BalloonNode(
     modifier: Modifier = Modifier,
 ) {
     val baseColor = balloonPalette[balloon.colorIndex % balloonPalette.size]
-    val aTxt = if (arabicNumerals) toArabicDigits(balloon.question.a.toString()) else balloon.question.a.toString()
-    val bTxt = if (arabicNumerals) toArabicDigits(balloon.question.b.toString()) else balloon.question.b.toString()
 
     Box(
         modifier = modifier,
