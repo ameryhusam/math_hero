@@ -1000,8 +1000,11 @@ class PythagorasViewModel @JvmOverloads constructor(
         val accuracyPercent = if (answered == 0) 0 else ((correct * 100f) / answered).toInt()
         // Total challenge duration must use the start timestamp, not the current
         // question timestamp (which is reset after every accepted answer).
+        // The timed challenge is capped at one minute. If the main thread is
+        // dispatched late, do not let scheduler delay distort the per-minute score.
         val elapsedTimeSec = oralStartedAtMs?.let { startedAt ->
-            (clockElapsedMs() - startedAt).coerceAtLeast(0L) / 1000f
+            (clockElapsedMs() - startedAt)
+                .coerceIn(0L, ORAL_CHALLENGE_DURATION_MS) / 1000f
         } ?: 0f
         val avgTimeSec = if (attempts.isNotEmpty()) {
             (attempts.sumOf { it.responseTimeMs }.toFloat() / attempts.size) / 1000f
