@@ -126,6 +126,7 @@ data class OralGameUiState(
     val isRunning: Boolean = false,
     val currentTableOffset: Int = 0,
     val currentMultiplier: Int = 1,
+    val isBonusRound: Boolean = false,
     val remainingSeconds: Int = 60,
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
@@ -140,7 +141,7 @@ data class OralGameUiState(
 ) {
     val currentTable: Int get() = startTable + currentTableOffset
     val totalFacts: Int get() = 60
-    val completedFacts: Int get() = currentTableOffset * 12 + (currentMultiplier - 1)
+    val completedFacts: Int get() = attempts.size
     val consecutiveTablesLabel: String
         get() = "$startTable إلى ${startTable + 4}"
 }
@@ -221,6 +222,9 @@ class PythagorasViewModel @JvmOverloads constructor(
     private var questionSubmitLock: Boolean = false
     private var oralPresentedAtMs: Long = 0L
     private var oralStartedAtMs: Long = 0L
+    internal var oralRandomFact: () -> Pair<Int, Int> = {
+        kotlin.random.Random.nextInt(1, 13) to kotlin.random.Random.nextInt(1, 13)
+    }
     private var oralSubmitLock: Boolean = false
     private var nextBalloonId: Long = 1L
 
@@ -818,6 +822,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             isRunning = false,
             currentTableOffset = 0,
             currentMultiplier = 1,
+            isBonusRound = false,
             remainingSeconds = 60,
             correctCount = 0,
             wrongCount = 0,
@@ -923,39 +928,29 @@ class PythagorasViewModel @JvmOverloads constructor(
         )
         val updatedAttempts = state.attempts + attempt
 
-        val isLastFactOfAllFiveTables = state.currentTableOffset == 4 && state.currentMultiplier == 12
-        if (isLastFactOfAllFiveTables) {
-            _oralState.update {
-                it.copy(
-                    correctCount = newCorrect,
-                    wrongCount = newWrong,
-                    streak = newStreak,
-                    maxStreak = newMaxStreak,
-                    sessionXp = it.sessionXp + xp,
-                    attempts = updatedAttempts,
-                    lastSpokenFeedback = feedbackText,
-                )
-            }
-            finishOralChallenge()
-        } else {
-            val nextMultiplier = if (state.currentMultiplier < 12) state.currentMultiplier + 1 else 1
-            val nextOffset = if (state.currentMultiplier < 12) state.currentTableOffset else state.currentTableOffset + 1
-            oralPresentedAtMs = clockElapsedMs()
-            oralSubmitLock = false
-            _oralState.update {
-                it.copy(
-                    currentTableOffset = nextOffset,
-                    currentMultiplier = nextMultiplier,
-                    correctCount = newCorrect,
-                    wrongCount = newWrong,
-                    streak = newStreak,
-                    maxStreak = newMaxStreak,
-                    sessionXp = it.sessionXp + xp,
-                    liveFactElapsedMs = 0L,
-                    attempts = updatedAttempts,
-                    lastSpokenFeedback = feedbackText,
-                )
-            }
+        val completedInitialTables = !state.isBonusRound &&
+            state.currentTableOffset == 4 && state.currentMultiplier == 12
+        val nextFact = when {
+            state.isBonusRound || completedInitialTables -> oralRandomFact()
+            state.currentMultiplier < 12 -> state.currentTable to (state.currentMultiplier + 1)
+            else -> (state.currentTable + 1) to 1
+        }
+        oralPresentedAtMs = clockElapsedMs()
+        oralSubmitLock = false
+        _oralState.update {
+            it.copy(
+                currentTableOffset = nextFact.first - state.startTable,
+                currentMultiplier = nextFact.second,
+                isBonusRound = state.isBonusRound || completedInitialTables,
+                correctCount = newCorrect,
+                wrongCount = newWrong,
+                streak = newStreak,
+                maxStreak = newMaxStreak,
+                sessionXp = it.sessionXp + xp,
+                liveFactElapsedMs = 0L,
+                attempts = updatedAttempts,
+                lastSpokenFeedback = feedbackText,
+            )
         }
     }
 
