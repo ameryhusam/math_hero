@@ -90,7 +90,7 @@ enum class GameMode(
     ),
     ORAL_CHALLENGE(
         id = "oral_challenge",
-        arabicTitle = "التحدي الشفهي النهائي (5 جداول متتابعة)",
+        arabicTitle = "التحدي الشفهي النهائي (5 جداول ثم أسئلة عشوائية)",
         targetQuestions = 60,
         durationSeconds = 60,
         isOralFirstTrack = true,
