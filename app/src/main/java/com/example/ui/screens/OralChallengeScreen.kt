@@ -123,32 +123,32 @@ fun OralChallengeScreen(
 
     LaunchedEffect(state.isFinished) {
         if (state.isFinished) {
-            voiceManager.stopListening()
+            voiceManager.cancel()
             onNavigateToResult()
         }
     }
 
-    LaunchedEffect(state.currentTable, state.currentMultiplier, state.isRunning) {
+    // Bind each recognition session to the currently displayed fact. Restarting
+    // on fact changes prevents a pending utterance from being attributed to the
+    // next question after a manual answer.
+    LaunchedEffect(state.currentTable, state.currentMultiplier, state.isRunning, state.isFinished) {
         if (state.isRunning && !state.isFinished) {
-            voiceManager.updateExpectedAnswer(state.currentTable * state.currentMultiplier)
-        }
-    }
-
-    // Automatically start continuous voice listening when challenge begins (both modes)
-    LaunchedEffect(state.isRunning, userMode) {
-        if (state.isRunning && !state.isFinished) {
+            val expected = state.currentTable * state.currentMultiplier
+            voiceManager.updateExpectedAnswer(expected)
             val hasPerm = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
-                voiceManager.startListening(
-                    expectedAnswer = state.currentTable * state.currentMultiplier,
-                    continuous = true,
-                ) { spoken, _ ->
+                voiceManager.startListening(expectedAnswer = expected, continuous = true) { spoken, _ ->
+                    voiceManager.cancel()
                     onVoiceAnswer(spoken)
                 }
+            } else {
+                voiceManager.stopListening()
             }
+        } else {
+            voiceManager.cancel()
         }
     }
 
@@ -160,13 +160,14 @@ fun OralChallengeScreen(
                 expectedAnswer = state.currentTable * state.currentMultiplier,
                 continuous = true,
             ) { spoken, _ ->
+                voiceManager.cancel()
                 onVoiceAnswer(spoken)
             }
         }
     }
 
     BackHandler {
-        voiceManager.stopListening()
+        voiceManager.cancel()
         onExit()
     }
 
@@ -198,7 +199,7 @@ fun OralChallengeScreen(
                 ) {
                     IconButton(
                         onClick = {
-                            voiceManager.stopListening()
+                            voiceManager.cancel()
                             onExit()
                         },
                         modifier = Modifier.testTag("oral_back_button"),
@@ -482,6 +483,7 @@ fun OralChallengeScreen(
                                                     expectedAnswer = state.currentTable * state.currentMultiplier,
                                                     continuous = true,
                                                 ) { spoken, _ ->
+                                                    voiceManager.cancel()
                                                     onVoiceAnswer(spoken)
                                                 }
                                             } else {
@@ -533,7 +535,10 @@ fun OralChallengeScreen(
                                 if (typedInput.length < 3 && !(typedInput.isEmpty() && digit == '0')) {
                                     val next = typedInput + digit
                                     if (next.length == (state.currentTable * state.currentMultiplier).toString().length) {
-                                        next.toIntOrNull()?.let { onOralTypedAnswer(it) }
+                                        next.toIntOrNull()?.let {
+                                            voiceManager.cancel()
+                                            onOralTypedAnswer(it)
+                                        }
                                         typedInput = ""
                                     } else {
                                         typedInput = next
@@ -544,7 +549,10 @@ fun OralChallengeScreen(
                                 if (typedInput.isNotEmpty()) typedInput = typedInput.dropLast(1)
                             },
                             onSubmitClick = {
-                                typedInput.toIntOrNull()?.let { onOralTypedAnswer(it) }
+                                typedInput.toIntOrNull()?.let {
+                                    voiceManager.cancel()
+                                    onOralTypedAnswer(it)
+                                }
                                 typedInput = ""
                             },
                         )
@@ -553,6 +561,7 @@ fun OralChallengeScreen(
                             Button(
                                 onClick = {
                                     typedInput = ""
+                                    voiceManager.cancel()
                                     onTeacherMarkWrong()
                                 },
                                 modifier = Modifier
@@ -571,7 +580,7 @@ fun OralChallengeScreen(
 
                     TextButton(
                         onClick = {
-                            voiceManager.stopListening()
+                            voiceManager.cancel()
                             onFinishEarly()
                         },
                         modifier = Modifier
