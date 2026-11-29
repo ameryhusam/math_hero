@@ -8,6 +8,7 @@ import com.example.domain.MemoryTricksEngine
 import com.example.domain.OralQuestionDeck
 import com.example.domain.SpokenNumberParser
 import com.example.domain.canonicalFactKey
+import com.example.domain.formatMultiplicationEquation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -16,6 +17,46 @@ import org.junit.Test
 import kotlin.random.Random
 
 class PythagorasDomainTest {
+
+    @Test
+    fun `Arabic multiplication equations preserve left to right arithmetic order`() {
+        assertEquals(
+            "\u2066٤ × ٥ = ٢٠\u2069",
+            formatMultiplicationEquation(
+                a = 4,
+                b = 5,
+                result = "٢٠",
+                arabicNumeralsEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `Western multiplication equations preserve left to right arithmetic order`() {
+        assertEquals(
+            "\u20664 × 5 = 20\u2069",
+            formatMultiplicationEquation(
+                a = 4,
+                b = 5,
+                result = "20",
+                arabicNumeralsEnabled = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `balloon multiplication prompt omits equals and result`() {
+        assertEquals(
+            "\u2066٤ × ٥\u2069",
+            formatMultiplicationEquation(
+                a = 4,
+                b = 5,
+                arabicNumeralsEnabled = true,
+                showEquals = false,
+            ),
+        )
+    }
+
 
     @Test
     fun `all generated questions stay strictly within 1 to 12 tables`() {
