@@ -813,7 +813,7 @@ private fun TenQuestionsSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        val globalNum = (state.pageNumber - 1) * 10 + slotIndex + 1
+                                        val globalNum = (pageNumber - 1) * 10 + slotIndex + 1
                                         Text(
                                             text = "${display(globalNum.toString())}.",
                                             style = MaterialTheme.typography.labelSmall,
