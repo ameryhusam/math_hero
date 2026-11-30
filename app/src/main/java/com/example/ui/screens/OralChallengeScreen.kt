@@ -449,7 +449,7 @@ fun OralChallengeScreen(
                                 )
                             }
 
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
