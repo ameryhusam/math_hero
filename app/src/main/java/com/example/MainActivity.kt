@@ -445,6 +445,7 @@ private fun PythagorasNavHost(
                 readinessReport = homeState.readinessReport,
                 history = homeState.sessionResults,
                 passThresholdPercent = homeState.passThresholdPercent,
+                arabicNumeralsEnabled = homeState.arabicNumeralsEnabled,
                 onSelectHistoryItem = viewModel::selectHistoryResult,
                 onTrainDelayedPatterns = {
                     viewModel.startWrittenGame(
