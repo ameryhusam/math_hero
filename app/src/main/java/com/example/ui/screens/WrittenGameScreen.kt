@@ -95,6 +95,7 @@ import com.example.domain.MemoryTricksEngine
 import com.example.domain.MultiplicationQuestion
 import com.example.domain.SessionAttempt
 import com.example.domain.SpeedTier
+import com.example.domain.formatMultiplicationEquation
 import com.example.domain.toArabicDigits
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
