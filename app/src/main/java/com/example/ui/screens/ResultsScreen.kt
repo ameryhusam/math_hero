@@ -62,10 +62,9 @@ import com.example.R
 import com.example.domain.AchievementBadge
 import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
-import com.example.domain.formatMultiplicationEquation
-import com.example.domain.toArabicDigits
 import com.example.domain.ReadinessReport
 import com.example.domain.SessionResult
+import com.example.domain.formatMultiplicationEquation
 import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
@@ -85,7 +84,6 @@ fun ResultsScreen(
     readinessReport: ReadinessReport,
     history: List<SessionResult>,
     passThresholdPercent: Int,
-    arabicNumeralsEnabled: Boolean,
     onSelectHistoryItem: (SessionResult) -> Unit,
     onTrainDelayedPatterns: () -> Unit,
     onRetryMode: (GameMode) -> Unit,
@@ -242,20 +240,20 @@ fun ResultsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = formatMultiplicationEquation(
-                                                fact.a,
-                                                fact.b,
-                                                result = if (arabicNumeralsEnabled) {
-                                                    toArabicDigits((fact.a * fact.b).toString())
-                                                } else {
-                                                    (fact.a * fact.b).toString()
-                                                },
-                                                arabicNumeralsEnabled = arabicNumeralsEnabled,
-                                            ),
-                                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = formatMultiplicationEquation(
+                                                    fact.a,
+                                                    fact.b,
+                                                    result = (fact.a * fact.b).toString(),
+                                                    arabicNumeralsEnabled = false,
+                                                ),
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    textDirection = TextDirection.Rtl,
+                                                ),
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
                                         Text(
                                             text = String.format(
                                                 Locale.US,

@@ -64,6 +64,7 @@ data class HomeUiState(
     val continuousVoiceEnabled: Boolean = true,
     val excludeTableOneInTraining: Boolean = true,
     val tenPerPageEnabled: Boolean = true,
+    val balloonMaxCount: Int = PythagorasRepository.DEFAULT_BALLOON_MAX_COUNT,
     val stage1Questions: Int = 10,
     val stage1Seconds: Int = 60,
     val stage2Questions: Int = 20,
@@ -169,11 +170,22 @@ data class PopEffect(
     val yProgress: Float,
     val isCorrect: Boolean,
     val label: String,
+    val colorIndex: Int = 0,
+    val recognizedAnswer: Int? = null,
+    val xpGain: Int = 0,
+)
+
+data class WrongBalloonFeedback(
+    val id: Long,
+    val balloonId: Long,
+    val spokenNumber: Int,
+    val label: String,
 )
 
 data class BalloonGameUiState(
     val isRunning: Boolean = false,
     val remainingSeconds: Int = 60,
+    val maxVisibleBalloons: Int = PythagorasRepository.DEFAULT_BALLOON_MAX_COUNT,
     val balloons: List<BalloonItem> = emptyList(),
     val candidateAnswers: List<Int> = emptyList(),
     val correctCount: Int = 0,
@@ -184,6 +196,9 @@ data class BalloonGameUiState(
     val sessionXp: Int = 0,
     val speedMultiplier: Float = 1.0f,
     val lastPopEffect: PopEffect? = null,
+    val activePopEffects: List<PopEffect> = emptyList(),
+    val lastWrongFeedback: WrongBalloonFeedback? = null,
+    val lastHeardNumber: Int? = null,
     val lastTrickHint: String? = null,
     val attempts: List<SessionAttempt> = emptyList(),
     val isFinished: Boolean = false,
@@ -294,6 +309,7 @@ class PythagorasViewModel @JvmOverloads constructor(
             continuousVoiceEnabled = repository.getContinuousVoiceEnabled(),
             excludeTableOneInTraining = excludeOne,
             tenPerPageEnabled = repository.getTenPerPageEnabled(),
+            balloonMaxCount = repository.getBalloonMaxCount(),
             stage1Questions = s1Q,
             stage1Seconds = s1S,
             stage2Questions = s2Q,
@@ -354,6 +370,18 @@ class PythagorasViewModel @JvmOverloads constructor(
     fun updateTenPerPageEnabled(enabled: Boolean) {
         repository.saveTenPerPageEnabled(enabled)
         _homeState.update { it.copy(tenPerPageEnabled = enabled) }
+    }
+
+    fun updateBalloonMaxCount(count: Int) {
+        val clamped = count.coerceIn(
+            PythagorasRepository.MIN_BALLOON_MAX_COUNT,
+            PythagorasRepository.MAX_BALLOON_MAX_COUNT,
+        )
+        repository.saveBalloonMaxCount(clamped)
+        _homeState.update { it.copy(balloonMaxCount = clamped) }
+        if (_balloonState.value.isRunning && !_balloonState.value.isFinished) {
+            _balloonState.update { it.copy(maxVisibleBalloons = clamped) }
+        }
     }
 
     fun updateStageConfig(stageNumber: Int, questionCount: Int, durationSeconds: Int) {
@@ -1080,15 +1108,32 @@ class PythagorasViewModel @JvmOverloads constructor(
     fun startBalloonGame() {
         stopAllTimers()
         _newlyUnlockedBadges.value = emptyList()
-        val firstBalloon = spawnBalloon(previousQuestion = null, index = 0)
+        val maxBalloons = repository.getBalloonMaxCount()
+        val initialBalloons = mutableListOf<BalloonItem>()
+        repeat(maxBalloons) { idx ->
+            val prevQ = initialBalloons.lastOrNull()?.question
+            val lane = pickBalloonLane(initialBalloons, maxBalloons, idx)
+            initialBalloons.add(
+                spawnBalloon(
+                    previousQuestion = prevQ,
+                    index = idx,
+                    activeExcludeKeys = initialBalloons.map { it.question.key }.toSet(),
+                    activeExcludeAnswers = initialBalloons.map { it.question.answer }.toSet(),
+                    laneFraction = lane,
+                    initialYProgress = 0.02f + idx * 0.045f,
+                )
+            )
+        }
+        val leadBalloon = initialBalloons.maxByOrNull { it.yProgress } ?: initialBalloons.first()
         val candidates = questionEngine.generateCandidateAnswers(
-            firstBalloon.question.a,
-            firstBalloon.question.b,
+            leadBalloon.question.a,
+            leadBalloon.question.b,
         )
         _balloonState.value = BalloonGameUiState(
             isRunning = true,
             remainingSeconds = 60,
-            balloons = listOf(firstBalloon),
+            maxVisibleBalloons = maxBalloons,
+            balloons = initialBalloons,
             candidateAnswers = candidates,
             correctCount = 0,
             wrongCount = 0,
@@ -1098,6 +1143,9 @@ class PythagorasViewModel @JvmOverloads constructor(
             sessionXp = 0,
             speedMultiplier = 1.0f,
             lastPopEffect = null,
+            activePopEffects = emptyList(),
+            lastWrongFeedback = null,
+            lastHeardNumber = null,
             lastTrickHint = null,
             attempts = emptyList(),
             isFinished = false,
@@ -1126,11 +1174,36 @@ class PythagorasViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun lanesForCount(maxCount: Int): List<Float> = when (maxCount.coerceIn(1, 5)) {
+        1 -> listOf(0.50f)
+        2 -> listOf(0.28f, 0.72f)
+        3 -> listOf(0.20f, 0.50f, 0.80f)
+        4 -> listOf(0.15f, 0.38f, 0.62f, 0.85f)
+        else -> listOf(0.12f, 0.31f, 0.50f, 0.69f, 0.88f)
+    }
+
+    private fun pickBalloonLane(
+        existing: List<BalloonItem>,
+        maxCount: Int,
+        fallbackIndex: Int,
+    ): Float {
+        val lanes = lanesForCount(maxCount)
+        val occupiedLowLanes = existing
+            .filter { it.yProgress < 0.28f }
+            .map { it.xFraction }
+        val freeLane = lanes.firstOrNull { lane ->
+            occupiedLowLanes.none { kotlin.math.abs(it - lane) < 0.12f }
+        }
+        return freeLane ?: lanes[fallbackIndex.mod(lanes.size)]
+    }
+
     private fun spawnBalloon(
         previousQuestion: MultiplicationQuestion?,
         index: Int,
         activeExcludeKeys: Set<String> = emptySet(),
         activeExcludeAnswers: Set<Int> = emptySet(),
+        laneFraction: Float? = null,
+        initialYProgress: Float = 0.02f,
     ): BalloonItem {
         val excludedKeys = activeExcludeKeys.toMutableSet()
         val stats = repository.getFactStats()
@@ -1167,13 +1240,13 @@ class PythagorasViewModel @JvmOverloads constructor(
                     .firstOrNull { it.answer !in activeExcludeAnswers }
         }
         val question = requireNotNull(selected) { "No balloon question with a unique visible result is available." }
-        val lanes = listOf(0.22f, 0.50f, 0.78f)
-        val xLane = lanes[index % lanes.size]
+        val defaultLanes = listOf(0.22f, 0.50f, 0.78f)
+        val xLane = laneFraction ?: defaultLanes[index % defaultLanes.size]
         return BalloonItem(
             id = nextBalloonId++,
             question = question,
             xFraction = xLane,
-            yProgress = 0.02f,
+            yProgress = initialYProgress,
             colorIndex = (nextBalloonId % 5).toInt(),
             spawnedAtMs = clockElapsedMs(),
         )
@@ -1210,7 +1283,7 @@ class PythagorasViewModel @JvmOverloads constructor(
                     )
                 )
                 val trick = MemoryTricksEngine.getTrick(b.question.a, b.question.b)
-                newTrickHint = "\u2066${b.question.a} × ${b.question.b}\u2069 — راجع: ${trick.title}"
+                newTrickHint = "${b.question.a}×${b.question.b} — راجع: ${trick.title}"
             }
             newWrong += escaped.size
             newMissed += escaped.size
@@ -1218,17 +1291,27 @@ class PythagorasViewModel @JvmOverloads constructor(
             newSpeed = (newSpeed - 0.14f).coerceAtLeast(0.75f)
         }
 
-        if (remaining.isEmpty() || (remaining.size == 1 && remaining.first().yProgress > 0.42f)) {
+        val maxBalloons = state.maxVisibleBalloons.coerceIn(
+            PythagorasRepository.MIN_BALLOON_MAX_COUNT,
+            PythagorasRepository.MAX_BALLOON_MAX_COUNT,
+        )
+        var spawnBatchOffset = 0
+        while (remaining.size < maxBalloons) {
             val prevQ = remaining.lastOrNull()?.question ?: escaped.lastOrNull()?.question
             val activeKeys = remaining.map { it.question.key }.toSet()
+            val activeAnswers = remaining.map { it.question.answer }.toSet()
+            val lane = pickBalloonLane(remaining, maxBalloons, nextBalloonId.toInt() + spawnBatchOffset)
             remaining.add(
                 spawnBalloon(
                     previousQuestion = prevQ,
                     index = nextBalloonId.toInt(),
                     activeExcludeKeys = activeKeys,
-                    activeExcludeAnswers = remaining.map { it.question.answer }.toSet(),
+                    activeExcludeAnswers = activeAnswers,
+                    laneFraction = lane,
+                    initialYProgress = 0.02f + spawnBatchOffset * 0.04f,
                 )
             )
+            spawnBatchOffset++
         }
 
         val oldActiveId = state.activeBalloon?.id
@@ -1299,13 +1382,41 @@ class PythagorasViewModel @JvmOverloads constructor(
             val nextSpeed = (state.speedMultiplier + speedDelta).coerceAtMost(2.35f)
 
             val remaining = state.balloons.filterNot { it.id == target.id }.toMutableList()
-            if (remaining.isEmpty()) {
-                remaining.add(spawnBalloon(target.question, nextBalloonId.toInt()))
+            val maxBalloons = state.maxVisibleBalloons.coerceIn(
+                PythagorasRepository.MIN_BALLOON_MAX_COUNT,
+                PythagorasRepository.MAX_BALLOON_MAX_COUNT,
+            )
+            var spawnBatchOffset = 0
+            while (remaining.size < maxBalloons) {
+                val prevQ = remaining.lastOrNull()?.question ?: target.question
+                val lane = pickBalloonLane(remaining, maxBalloons, nextBalloonId.toInt() + spawnBatchOffset)
+                remaining.add(
+                    spawnBalloon(
+                        previousQuestion = prevQ,
+                        index = nextBalloonId.toInt(),
+                        activeExcludeKeys = remaining.map { it.question.key }.toSet() + target.question.key,
+                        activeExcludeAnswers = remaining.map { it.question.answer }.toSet(),
+                        laneFraction = lane,
+                        initialYProgress = 0.02f + spawnBatchOffset * 0.04f,
+                    )
+                )
+                spawnBatchOffset++
             }
             val nextActive = remaining.maxByOrNull { it.yProgress }!!
             val nextCandidates = questionEngine.generateCandidateAnswers(
                 nextActive.question.a,
                 nextActive.question.b,
+            )
+
+            val popEffect = PopEffect(
+                id = nextBalloonId++,
+                xFraction = target.xFraction,
+                yProgress = target.yProgress,
+                isCorrect = true,
+                label = "✓ $answer • +$xpGain XP 💥",
+                colorIndex = target.colorIndex,
+                recognizedAnswer = answer,
+                xpGain = xpGain,
             )
 
             _balloonState.update {
@@ -1317,13 +1428,10 @@ class PythagorasViewModel @JvmOverloads constructor(
                     maxStreak = newMaxStreak,
                     sessionXp = it.sessionXp + xpGain,
                     speedMultiplier = nextSpeed,
-                    lastPopEffect = PopEffect(
-                        id = nextBalloonId++,
-                        xFraction = target.xFraction,
-                        yProgress = target.yProgress,
-                        isCorrect = true,
-                        label = "+$xpGain XP 💥",
-                    ),
+                    lastPopEffect = popEffect,
+                    activePopEffects = (it.activePopEffects + popEffect).takeLast(5),
+                    lastWrongFeedback = null,
+                    lastHeardNumber = answer,
                     lastTrickHint = null,
                     attempts = updatedAttempts,
                 )
@@ -1332,19 +1440,31 @@ class PythagorasViewModel @JvmOverloads constructor(
             val trick = MemoryTricksEngine.getTrick(target.question.a, target.question.b)
             val accuracyPenalty = if (runningAccuracy < 0.65f) 0.20f else 0.14f
             val nextSpeed = (state.speedMultiplier - accuracyPenalty).coerceAtLeast(0.75f)
+            val wrongEffectId = nextBalloonId++
+            val wrongFeedback = WrongBalloonFeedback(
+                id = wrongEffectId,
+                balloonId = target.id,
+                spokenNumber = answer,
+                label = "✗ سمعت $answer",
+            )
+            val popEffect = PopEffect(
+                id = wrongEffectId,
+                xFraction = target.xFraction,
+                yProgress = target.yProgress,
+                isCorrect = false,
+                label = "✗ سمعت $answer — حاول مجدداً!",
+                colorIndex = target.colorIndex,
+                recognizedAnswer = answer,
+            )
             _balloonState.update {
                 it.copy(
                     wrongCount = it.wrongCount + 1,
                     streak = 0,
                     speedMultiplier = nextSpeed,
-                    lastPopEffect = PopEffect(
-                        id = nextBalloonId++,
-                        xFraction = target.xFraction,
-                        yProgress = target.yProgress,
-                        isCorrect = false,
-                        label = "سمعت $answer — حاول مجدداً!",
-                    ),
-                    lastTrickHint = "\u2066${target.question.a} × ${target.question.b}\u2069 — تذكّر: ${trick.title}",
+                    lastPopEffect = popEffect,
+                    lastWrongFeedback = wrongFeedback,
+                    lastHeardNumber = answer,
+                    lastTrickHint = "${target.question.a}×${target.question.b} — تذكّر: ${trick.title}",
                     attempts = updatedAttempts,
                 )
             }

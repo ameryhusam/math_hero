@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -68,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.AchievementBadge
 import com.example.domain.AppUserMode
 import com.example.domain.DailyProgressRecord
-import com.example.domain.formatMultiplicationEquation
 import com.example.ui.HomeUiState
 import com.example.ui.components.MathHeroMascot
 import com.example.ui.components.TableMasteryVisualizationCard
@@ -518,13 +516,8 @@ fun ProgressDashboardScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = formatMultiplicationEquation(
-                                                    fact.a,
-                                                    fact.b,
-                                                    arabicNumeralsEnabled = state.arabicNumeralsEnabled,
-                                                    showEquals = false,
-                                                ),
-                                                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                                                text = "${fact.a} × ${fact.b}",
+                                                style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.ExtraBold,
                                             )
                                             Text(

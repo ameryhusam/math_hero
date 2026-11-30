@@ -71,6 +71,8 @@ fun SettingsScreen(
     onUpdateArabicNumerals: (Boolean) -> Unit,
     onUpdateContinuousVoice: (Boolean) -> Unit,
     onUpdateExcludeTableOne: (Boolean) -> Unit,
+    onUpdateTenPerPage: (Boolean) -> Unit,
+    onUpdateBalloonMaxCount: (Int) -> Unit,
     onUpdateStageConfig: (Int, Int, Int) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -325,10 +327,12 @@ fun SettingsScreen(
                                 )
                             }
 
-                            Text(
-                                text = "يعرض التدريب الكتابي 10 مسائل في كل صفحة لتقليل التنقل ومساعدة الطالب على رؤية التمرين كاملاً.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            SettingsSwitchRow(
+                                title = "عرض 10 مسائل في كل صفحة",
+                                subtitle = "يعرض ورقة من 10 مسائل معاً لتوفير وقت الانتقال وحل الاختبار بسرعة",
+                                checked = state.tenPerPageEnabled,
+                                testTag = "switch_ten_per_page",
+                                onCheckedChange = onUpdateTenPerPage,
                             )
 
                             HorizontalDivider()
@@ -340,6 +344,50 @@ fun SettingsScreen(
                                 testTag = "switch_exclude_table_one",
                                 onCheckedChange = onUpdateExcludeTableOne,
                             )
+
+                            HorizontalDivider()
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("balloon_count_setting_section"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "عدد البالونات الظاهرة دفعة واحدة",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "حدّد عدد البالونات التي تنطلق معاً في سماء اللعبة (${state.balloonMaxCount} بالونات حالياً)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    (com.example.data.PythagorasRepository.MIN_BALLOON_MAX_COUNT..
+                                        com.example.data.PythagorasRepository.MAX_BALLOON_MAX_COUNT).forEach { count ->
+                                        FilterChip(
+                                            selected = state.balloonMaxCount == count,
+                                            onClick = { onUpdateBalloonMaxCount(count) },
+                                            label = {
+                                                Text(
+                                                    text = if (state.arabicNumeralsEnabled) {
+                                                        com.example.domain.toArabicDigits(count.toString())
+                                                    } else {
+                                                        count.toString()
+                                                    },
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("balloon_count_chip_$count"),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -92,11 +92,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.MemoryTricksEngine
-import com.example.domain.MultiplicationQuestion
-import com.example.domain.SessionAttempt
 import com.example.domain.SpeedTier
-import com.example.domain.formatMultiplicationEquation
 import com.example.domain.toArabicDigits
+import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.AnswerFeedback
@@ -121,6 +119,7 @@ fun WrittenGameScreen(
     delayThresholdMs: Long,
     arabicNumeralsEnabled: Boolean,
     continuousVoiceEnabled: Boolean,
+    tenPerPageEnabled: Boolean,
     onDigitClick: (Char) -> Unit,
     onBackspaceClick: () -> Unit,
     onClearClick: () -> Unit,
@@ -141,8 +140,7 @@ fun WrittenGameScreen(
     var permissionRationaleVisible by remember { mutableStateOf(false) }
 
     val useContinuousVoice = state.mode.isOralFirstTrack || continuousVoiceEnabled
-    // Written practice always shows the full 10-question page; oral-first tracks remain one-at-a-time.
-    val showTenPerPageSheet = !state.mode.isOralFirstTrack && state.pageQuestions.isNotEmpty()
+    val showTenPerPageSheet = tenPerPageEnabled && !state.mode.isOralFirstTrack && state.pageQuestions.isNotEmpty()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -525,7 +523,7 @@ fun WrittenGameScreen(
                                     text = if (fb.isCorrect) {
                                         String.format(
                                             Locale.US,
-                                            "✓ \u2066%s × %s = %s\u2069 (%.1f ث • %s)",
+                                            "✓ %s×%s = %s (%.1f ث • %s)",
                                             displayDigits(fb.question.a.toString()),
                                             displayDigits(fb.question.b.toString()),
                                             displayDigits(fb.question.answer.toString()),
@@ -533,7 +531,7 @@ fun WrittenGameScreen(
                                             fb.speedTier.arabicLabel,
                                         )
                                     } else {
-                                        "✗ \u2066${displayDigits(fb.question.a.toString())} × ${displayDigits(fb.question.b.toString())}\u2069 — إجابة غير صحيحة"
+                                        "✗ ${displayDigits(fb.question.a.toString())}×${displayDigits(fb.question.b.toString())} — إجابة غير صحيحة"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = bgColor,
@@ -547,11 +545,7 @@ fun WrittenGameScreen(
                     if (showTenPerPageSheet) {
                         // 10 QUESTIONS PER PAGE FAST SHEET (2x5 colorful grid)
                         TenQuestionsSheet(
-                            pageQuestions = state.pageQuestions,
-                            pageAttempts = state.pageAttempts,
-                            activeSlotInPage = state.activeSlotInPage,
-                            currentInput = state.currentInput,
-                            pageNumber = state.pageNumber,
+                            state = state,
                             arabicNumeralsEnabled = arabicNumeralsEnabled,
                             onSelectSlot = onSelectSlotInPage,
                             modifier = Modifier.weight(1f),
@@ -595,25 +589,25 @@ fun WrittenGameScreen(
                                             }
                                         }
 
-                                        // Arabic reading order: a on the right, then ×, b, =, and the answer slot on the left.
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 modifier = Modifier.testTag("question_equation_text"),
                                             ) {
                                                 Text(
-                                                    text = if (arabicNumeralsEnabled) toArabicDigits(q.a.toString()) else q.a.toString(),
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, textDirection = TextDirection.Ltr),
+                                                    text = formatMultiplicationEquation(
+                                                        q.a,
+                                                        q.b,
+                                                        result = null,
+                                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                                    ),
+                                                    style = MaterialTheme.typography.displayLarge.copy(
+                                                        fontSize = 48.sp,
+                                                        textDirection = TextDirection.Rtl,
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
-                                                Text("×", style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp), color = MaterialTheme.colorScheme.onSurface)
-                                                Text(
-                                                    text = if (arabicNumeralsEnabled) toArabicDigits(q.b.toString()) else q.b.toString(),
-                                                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, textDirection = TextDirection.Ltr),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Text("=", style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp), color = MaterialTheme.colorScheme.onSurface)
                                                 Surface(
                                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                                                     shape = RoundedCornerShape(14.dp),
@@ -621,9 +615,14 @@ fun WrittenGameScreen(
                                                 ) {
                                                     Text(
                                                         text = if (state.currentInput.isEmpty()) "؟" else displayDigits(state.currentInput),
-                                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, textDirection = TextDirection.Ltr),
+                                                        style = MaterialTheme.typography.displayLarge.copy(
+                                                            fontSize = 42.sp,
+                                                            textDirection = TextDirection.Rtl,
+                                                        ),
                                                         color = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).testTag("answer_input_box"),
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 18.dp, vertical = 4.dp)
+                                                            .testTag("answer_input_box"),
                                                     )
                                                 }
                                             }
@@ -708,11 +707,7 @@ fun WrittenGameScreen(
 
 @Composable
 private fun TenQuestionsSheet(
-    pageQuestions: List<MultiplicationQuestion>,
-    pageAttempts: Map<Int, SessionAttempt>,
-    activeSlotInPage: Int,
-    currentInput: String,
-    pageNumber: Int,
+    state: WrittenGameUiState,
     arabicNumeralsEnabled: Boolean,
     onSelectSlot: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -742,7 +737,7 @@ private fun TenQuestionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "ورقة الصفحة ${display(pageNumber.toString())} (${display(pageQuestions.size.toString())} مسائل)",
+                    text = "ورقة الصفحة ${display(state.pageNumber.toString())} (${display(state.pageQuestions.size.toString())} مسائل)",
                     style = MaterialTheme.typography.labelLarge,
                     color = RoyalSapphire,
                 )
@@ -754,14 +749,14 @@ private fun TenQuestionsSheet(
             }
 
             // 5 rows × 2 columns = 10 questions at once
+            val rows = (0 until state.pageQuestions.size step 2).toList()
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                repeat((pageQuestions.size + 1) / 2) { rowIndex ->
-                    val rowStart = rowIndex * 2
+                rows.forEach { rowStart ->
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -770,10 +765,10 @@ private fun TenQuestionsSheet(
                     ) {
                         for (col in 0..1) {
                             val slotIndex = rowStart + col
-                            if (slotIndex < pageQuestions.size) {
-                                val q = pageQuestions[slotIndex]
-                                val attempt = pageAttempts[slotIndex]
-                                val isActive = slotIndex == activeSlotInPage && attempt == null
+                            if (slotIndex < state.pageQuestions.size) {
+                                val q = state.pageQuestions[slotIndex]
+                                val attempt = state.pageAttempts[slotIndex]
+                                val isActive = slotIndex == state.activeSlotInPage && attempt == null
                                 val bgColor by animateColorAsState(
                                     targetValue = when {
                                         attempt != null && attempt.isCorrect -> EmeraldFast.copy(alpha = 0.14f)
@@ -808,7 +803,7 @@ private fun TenQuestionsSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        val globalNum = (pageNumber - 1) * 10 + slotIndex + 1
+                                        val globalNum = (state.pageNumber - 1) * 10 + slotIndex + 1
                                         Text(
                                             text = "${display(globalNum.toString())}.",
                                             style = MaterialTheme.typography.labelSmall,
@@ -817,29 +812,35 @@ private fun TenQuestionsSheet(
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 Text(
-                                                    text = display(q.a.toString()),
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textDirection = TextDirection.Ltr),
+                                                    text = formatMultiplicationEquation(
+                                                        q.a,
+                                                        q.b,
+                                                        result = null,
+                                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                                    ),
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 16.sp,
+                                                        textDirection = TextDirection.Rtl,
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
-                                                Text("×", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp))
-                                                Text(
-                                                    text = display(q.b.toString()),
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textDirection = TextDirection.Ltr),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Text("=", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 17.sp))
                                                 val ansText = when {
                                                     attempt != null -> display((attempt.userAnswer ?: 0).toString())
-                                                    isActive && currentInput.isNotEmpty() -> display(currentInput)
+                                                    isActive && state.currentInput.isNotEmpty() -> display(state.currentInput)
                                                     isActive -> "؟"
                                                     else -> "__"
                                                 }
                                                 Text(
                                                     text = ansText,
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, textDirection = TextDirection.Ltr),
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 17.sp,
+                                                        textDirection = TextDirection.Rtl,
+                                                    ),
                                                     color = when {
                                                         attempt != null && attempt.isCorrect -> EmeraldFast
                                                         attempt != null -> CrimsonError
@@ -1131,7 +1132,7 @@ private fun MemoryTrickFeedbackCard(
                         result = display(feedback.question.answer),
                         arabicNumeralsEnabled = arabicNumeralsEnabled,
                     ),
-                    style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
+                    style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Rtl),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier

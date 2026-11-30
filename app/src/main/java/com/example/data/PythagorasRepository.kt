@@ -93,6 +93,17 @@ class PythagorasRepository(
         prefs.edit().putBoolean(KEY_TEN_PER_PAGE, enabled).apply()
     }
 
+    fun getBalloonMaxCount(): Int =
+        prefs.getInt(KEY_BALLOON_MAX_COUNT, DEFAULT_BALLOON_MAX_COUNT)
+            .coerceIn(MIN_BALLOON_MAX_COUNT, MAX_BALLOON_MAX_COUNT)
+
+    fun saveBalloonMaxCount(count: Int) {
+        prefs.edit().putInt(
+            KEY_BALLOON_MAX_COUNT,
+            count.coerceIn(MIN_BALLOON_MAX_COUNT, MAX_BALLOON_MAX_COUNT),
+        ).apply()
+    }
+
     fun getStageQuestionCount(stageNumber: Int): Int = when (stageNumber) {
         1 -> prefs.getInt(KEY_STAGE_1_Q, 10).coerceIn(5, 40)
         2 -> prefs.getInt(KEY_STAGE_2_Q, 20).coerceIn(10, 50)
@@ -398,6 +409,9 @@ class PythagorasRepository(
         const val DEFAULT_PASS_THRESHOLD_PERCENT = 90
         const val DEFAULT_DELAY_THRESHOLD_MS = 3500L
         const val DEFAULT_HANDWRITING_MARGIN_MS = 800L
+        const val DEFAULT_BALLOON_MAX_COUNT = 3
+        const val MIN_BALLOON_MAX_COUNT = 1
+        const val MAX_BALLOON_MAX_COUNT = 5
         private const val RECORD_SEP = "\u001E"
         private const val FIELD_SEP = "\u001F"
         private const val SUB_RECORD_SEP = ";"
@@ -413,6 +427,7 @@ class PythagorasRepository(
         private const val KEY_CONTINUOUS_VOICE = "continuous_voice_enabled"
         private const val KEY_EXCLUDE_TABLE_ONE = "exclude_table_one_in_training"
         private const val KEY_TEN_PER_PAGE = "ten_per_page_enabled"
+        private const val KEY_BALLOON_MAX_COUNT = "balloon_max_count"
         private const val KEY_STAGE_1_Q = "stage_1_questions"
         private const val KEY_STAGE_2_Q = "stage_2_questions"
         private const val KEY_STAGE_3_Q = "stage_3_questions"

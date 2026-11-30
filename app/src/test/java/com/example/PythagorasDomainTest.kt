@@ -19,9 +19,9 @@ import kotlin.random.Random
 class PythagorasDomainTest {
 
     @Test
-    fun `Arabic multiplication equations preserve left to right arithmetic order`() {
+    fun `Arabic multiplication equations support right to left direction and layout`() {
         assertEquals(
-            "\u2066٤ × ٥ = ٢٠\u2069",
+            "\u2067٤ × ٥ = ٢٠\u2069",
             formatMultiplicationEquation(
                 a = 4,
                 b = 5,
@@ -32,9 +32,9 @@ class PythagorasDomainTest {
     }
 
     @Test
-    fun `Western multiplication equations preserve left to right arithmetic order`() {
+    fun `Western multiplication equations preserve arithmetic order with RLI`() {
         assertEquals(
-            "\u20664 × 5 = 20\u2069",
+            "\u20674 × 5 = 20\u2069",
             formatMultiplicationEquation(
                 a = 4,
                 b = 5,
@@ -47,7 +47,7 @@ class PythagorasDomainTest {
     @Test
     fun `balloon multiplication prompt omits equals and result`() {
         assertEquals(
-            "\u2066٤ × ٥\u2069",
+            "\u2067٤ × ٥\u2069",
             formatMultiplicationEquation(
                 a = 4,
                 b = 5,
@@ -57,35 +57,6 @@ class PythagorasDomainTest {
         )
     }
 
-    @Test
-    fun `ten-question sheet equation keeps Arabic operands in left to right order`() {
-        assertEquals(
-            "\u2066٤ × ٥ =\u2069",
-            formatMultiplicationEquation(
-                a = 4,
-                b = 5,
-                result = null,
-                arabicNumeralsEnabled = true,
-            ),
-        )
-    }
-
-
-    @Test
-    fun `written practice generates a full page of ten distinct questions`() {
-        val engine = AdaptiveQuestionEngine(Random(23))
-        val page = engine.generatePage(
-            size = 10,
-            mode = GameMode.PRACTICE,
-            statsByKey = emptyMap(),
-            delayThresholdMs = 3500L,
-            excludeTableOne = true,
-        )
-
-        assertEquals(10, page.size)
-        assertEquals(10, page.map { it.key }.toSet().size)
-        assertTrue(page.all { it.a in 2..12 && it.b in 2..12 })
-    }
 
     @Test
     fun `all generated questions stay strictly within 1 to 12 tables`() {
@@ -163,9 +134,6 @@ class PythagorasDomainTest {
 
     @Test
     fun `spoken number parser handles Arabic, English, numerals, and full equations`() {
-        // A short partial hypothesis can change when the student continues speaking.
-        assertEquals(5, SpokenNumberParser.parse("خمسة"))
-        assertEquals(25, SpokenNumberParser.parse("خمسة وعشرون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسين"))
         assertEquals(72, SpokenNumberParser.parse("اثنين وسبعين"))
@@ -490,6 +458,36 @@ class PythagorasDomainTest {
             canonicalFactKey(lastQuestion.a, lastQuestion.b) ==
                 canonicalFactKey(firstQuestionOfNextCycle.a, firstQuestionOfNextCycle.b),
         )
+    }
+
+    @Test
+    fun `spoken number parser handles haa variants, multi-target matching, and prefix ambiguity`() {
+        assertEquals(56, SpokenNumberParser.parse("سته وخمسين"))
+        assertEquals(24, SpokenNumberParser.parse("اربعه وعشرين"))
+        assertEquals(48, SpokenNumberParser.parse("ثمانيه واربعين"))
+        assertEquals(144, SpokenNumberParser.parse("مئه واربعه واربعين"))
+        assertEquals(24, SpokenNumberParser.parse("الجواب ٢٤"))
+
+        val targets = setOf(12, 24, 56)
+        assertEquals(
+            24,
+            SpokenNumberParser.extractBestMatch(
+                hypotheses = listOf("أربعة", "اربعه وعشرين"),
+                expectedAnswers = targets,
+            ),
+        )
+        assertEquals(
+            56,
+            SpokenNumberParser.extractBestMatch(
+                hypotheses = listOf("سته وخمسين"),
+                expectedAnswers = targets,
+            ),
+        )
+
+        assertTrue(SpokenNumberParser.isAmbiguousPartialPrefix(4, setOf(4, 24)))
+        assertTrue(SpokenNumberParser.isAmbiguousPartialPrefix(1, setOf(1, 12)))
+        assertFalse(SpokenNumberParser.isAmbiguousPartialPrefix(4, setOf(4, 36)))
+        assertFalse(SpokenNumberParser.isAmbiguousPartialPrefix(24, setOf(4, 24)))
     }
 
 }

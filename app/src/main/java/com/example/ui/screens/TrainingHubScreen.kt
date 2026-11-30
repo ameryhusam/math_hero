@@ -154,8 +154,13 @@ fun TrainingHubScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                         )
                                     }
+                                    val countPhrase = when (state.balloonMaxCount) {
+                                        1 -> "بالونة واحدة في كل مرة"
+                                        2 -> "بالونتان معاً"
+                                        else -> "${state.balloonMaxCount} بالونات معاً"
+                                    }
                                     Text(
-                                        text = "انطق الإجابة بصوتك لتفجير البالونة! تزداد السرعة كلما أصبحت أدق وأسرع.",
+                                        text = "انطق الإجابة بصوتك لتفجير البالونة فوراً! يظهر $countPhrase وتزداد السرعة مع دقتك.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Color.White.copy(alpha = 0.92f),
                                     )

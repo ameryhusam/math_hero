@@ -1,11 +1,8 @@
 package com.example.domain
 
 /**
- * Formats a multiplication expression as an LTR-isolated run.
- *
- * Arabic screens are RTL, but arithmetic notation must retain the conventional
- * operand order: ٤ × ٥ = ٢٠. Unicode directional isolates prevent the surrounding
- * RTL paragraph from moving the result to the beginning of the expression.
+ * Formats a multiplication expression supporting Arabic right-to-left direction and layout.
+ * Uses Unicode directional isolates (RLI \u2067) so equations flow correctly in RTL Arabic interfaces.
  */
 fun formatMultiplicationEquation(
     a: Int,
@@ -33,5 +30,6 @@ fun formatMultiplicationEquation(
             }
         }
     }
-    return "\u2066$expression\u2069"
+    return "\u2067$expression\u2069"
 }
+

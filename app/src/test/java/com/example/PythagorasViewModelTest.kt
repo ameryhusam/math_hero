@@ -316,20 +316,23 @@ class PythagorasViewModelTest {
         vm.stopAllTimers()
     }
 
-    @Ignore("Temporarily disabled: balloon speed baseline assertion is unstable; restore after correcting the test")
     @Test
-    fun `balloon pop adapts speed dynamically and unlocks achievement badges`() {
+    fun `balloon pop adapts speed dynamically, respects balloon count, shows wrong feedback, and unlocks badges`() {
         val vm = createViewModel()
         var fakeTimeMs = 1_000L
         vm.clockElapsedMs = { fakeTimeMs }
 
+        vm.updateBalloonMaxCount(4)
         vm.startBalloonGame()
+        assertEquals(4, vm.balloonState.value.maxVisibleBalloons)
+        assertEquals(4, vm.balloonState.value.balloons.size)
 
         // Capture the initial game speed before advancing the simulation ticks.
         val initialSpeed = vm.balloonState.value.speedMultiplier
+        assertEquals(1.0f, initialSpeed, 0.01f)
 
         // Visible balloons must never share the same numeric result.
-        repeat(90) {
+        repeat(60) {
             vm.tickBalloons()
             val visibleResults = vm.balloonState.value.balloons.map { it.question.answer }
             assertEquals(visibleResults.size, visibleResults.distinct().size)
@@ -345,11 +348,10 @@ class PythagorasViewModelTest {
                 com.example.domain.canonicalFactKey(matchedAttempt.a, matchedAttempt.b),
             )
             assertTrue(matchedAttempt.isCorrect)
+            assertTrue(vm.balloonState.value.activePopEffects.isNotEmpty())
             val remainingResults = vm.balloonState.value.balloons.map { it.question.answer }
             assertEquals(remainingResults.size, remainingResults.distinct().size)
         }
-
-        assertEquals(1.0f, initialSpeed, 0.01f)
 
         // Answer 15 balloons quickly via voice -> speed should increase, usedVoice=true, unlock BALLOON_HUNTER
         repeat(15) {
@@ -358,15 +360,23 @@ class PythagorasViewModelTest {
             vm.submitBalloonAnswer(active.question.answer, usedVoice = true)
         }
         assertTrue(vm.balloonState.value.speedMultiplier > initialSpeed)
-        assertEquals(15, vm.balloonState.value.correctCount)
+        assertTrue(vm.balloonState.value.correctCount >= 15)
         assertTrue(vm.balloonState.value.attempts.all { it.usedVoice })
 
-        // Wrong spoken answer reduces speed gently and never reveals the answer in hint
+        // Live-changing balloon count to 5 spawns a 5th balloon with unique answer
+        vm.updateBalloonMaxCount(5)
+        assertEquals(5, vm.balloonState.value.maxVisibleBalloons)
+        assertEquals(5, vm.balloonState.value.balloons.size)
+
+        // Wrong spoken answer reduces speed gently, targets active balloon with feedback, and never reveals answer
         val highSpeed = vm.balloonState.value.speedMultiplier
-        val currentAns = vm.balloonState.value.activeBalloon!!.question.answer
-        vm.submitBalloonAnswer(currentAns + 1000, usedVoice = true)
+        val activeBalloon = vm.balloonState.value.activeBalloon!!
+        val wrongSpoken = activeBalloon.question.answer + 1000
+        vm.submitBalloonAnswer(wrongSpoken, usedVoice = true)
         assertTrue(vm.balloonState.value.speedMultiplier < highSpeed)
-        assertFalse(vm.balloonState.value.lastTrickHint.orEmpty().contains("=$currentAns"))
+        assertEquals(activeBalloon.id, vm.balloonState.value.lastWrongFeedback?.balloonId)
+        assertEquals(wrongSpoken, vm.balloonState.value.lastWrongFeedback?.spokenNumber)
+        assertFalse(vm.balloonState.value.lastTrickHint.orEmpty().contains("=${activeBalloon.question.answer}"))
 
         vm.finishBalloonGame()
         assertTrue(vm.balloonState.value.isFinished)

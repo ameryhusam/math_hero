@@ -325,6 +325,23 @@ class PythagorasRepositoryTest {
         assertEquals(60, reloaded.getSessionResults().size)
         assertEquals(35, reloaded.getDailyProgress().size)
     }
+
+    @Test
+    fun `balloon max count defaults to 3, persists across restarts, and clamps to 1 to 5`() {
+        val backingMap = mutableMapOf<String, Any?>()
+        val repo1 = PythagorasRepository(InMemorySharedPreferences(backingMap))
+        assertEquals(PythagorasRepository.DEFAULT_BALLOON_MAX_COUNT, repo1.getBalloonMaxCount())
+
+        repo1.saveBalloonMaxCount(5)
+        val repo2 = PythagorasRepository(InMemorySharedPreferences(backingMap))
+        assertEquals(5, repo2.getBalloonMaxCount())
+
+        repo2.saveBalloonMaxCount(0)
+        assertEquals(PythagorasRepository.MIN_BALLOON_MAX_COUNT, repo2.getBalloonMaxCount())
+
+        repo2.saveBalloonMaxCount(12)
+        assertEquals(PythagorasRepository.MAX_BALLOON_MAX_COUNT, repo2.getBalloonMaxCount())
+    }
 }
 
 class InMemorySharedPreferences(

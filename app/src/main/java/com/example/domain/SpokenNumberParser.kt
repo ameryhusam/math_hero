@@ -8,25 +8,25 @@ package com.example.domain
 object SpokenNumberParser {
 
     private val arabicUnits = mapOf(
-        "واحد" to 1, "احد" to 1, "واحدة" to 1,
+        "واحد" to 1, "احد" to 1, "واحده" to 1, "وحده" to 1,
         "اثنان" to 2, "اثنين" to 2, "اتنين" to 2, "اثنتان" to 2, "ثنتين" to 2,
-        "ثلاثة" to 3, "ثلاث" to 3, "تلاتة" to 3, "تلات" to 3,
-        "ربعة" to 4, "اربعة" to 4, "اربع" to 4,
-        "خمسة" to 5, "خمس" to 5,
-        "ستة" to 6, "ست" to 6,
-        "سبعة" to 7, "سبع" to 7,
-        "ثمانية" to 8, "ثماني" to 8, "ثمان" to 8, "تمانية" to 8,
-        "تسعة" to 9, "تسع" to 9,
-        "عشرة" to 10, "عشر" to 10,
-        "احدعشر" to 11, "احداشر" to 11, "احدى عشر" to 11, "احد عشر" to 11,
-        "اثنا عشر" to 12, "اثني عشر" to 12, "اتناشر" to 12, "اثنعشر" to 12,
-        "ثلاثة عشر" to 13, "ثلاث عشر" to 13, "تلاتاشر" to 13,
-        "اربعة عشر" to 14, "اربع عشر" to 14, "اربعتاشر" to 14,
-        "خمسة عشر" to 15, "خمس عشر" to 15, "خمستاشر" to 15,
-        "ستة عشر" to 16, "ست عشر" to 16, "ستاشر" to 16,
-        "سبعة عشر" to 17, "سبع عشر" to 17, "سبعتاشر" to 17,
-        "ثمانية عشر" to 18, "ثماني عشر" to 18, "تمنتاشر" to 18,
-        "تسعة عشر" to 19, "تسع عشر" to 19, "تسعتاشر" to 19,
+        "ثلاثه" to 3, "ثلاث" to 3, "تلاته" to 3, "تلات" to 3,
+        "ربعه" to 4, "اربعه" to 4, "اربع" to 4,
+        "خمسه" to 5, "خمس" to 5,
+        "سته" to 6, "ست" to 6,
+        "سبعه" to 7, "سبع" to 7,
+        "ثمانيه" to 8, "ثماني" to 8, "ثمان" to 8, "تمانيه" to 8,
+        "تسعه" to 9, "تسع" to 9,
+        "عشره" to 10, "عشر" to 10,
+        "احدعشر" to 11, "احداشر" to 11, "حداشر" to 11, "احدي عشر" to 11, "احد عشر" to 11,
+        "اثنا عشر" to 12, "اثني عشر" to 12, "اتناشر" to 12, "اثنعشر" to 12, "طناشر" to 12,
+        "ثلاثه عشر" to 13, "ثلاث عشر" to 13, "تلاتاشر" to 13, "تلطاشر" to 13,
+        "اربعه عشر" to 14, "اربع عشر" to 14, "اربعتاشر" to 14,
+        "خمسه عشر" to 15, "خمس عشر" to 15, "خمستاشر" to 15,
+        "سته عشر" to 16, "ست عشر" to 16, "ستاشر" to 16,
+        "سبعه عشر" to 17, "سبع عشر" to 17, "سبعتاشر" to 17,
+        "ثمانيه عشر" to 18, "ثماني عشر" to 18, "تمنتاشر" to 18, "تمانتاشر" to 18,
+        "تسعه عشر" to 19, "تسع عشر" to 19, "تسعتاشر" to 19,
     )
 
     private val arabicTens = mapOf(
@@ -41,7 +41,7 @@ object SpokenNumberParser {
     )
 
     private val arabicHundreds = mapOf(
-        "مائة" to 100, "مئة" to 100, "مية" to 100, "ميه" to 100,
+        "مائه" to 100, "مئه" to 100, "ميه" to 100,
     )
 
     private val englishUnits = mapOf(
@@ -58,16 +58,40 @@ object SpokenNumberParser {
     )
 
     private val resultSeparators = listOf(
-        "يساوي", "تساوي", "الناتج", "النتيجة", "=", "equals", "equal", "is",
+        "يساوي", "تساوي", "الناتج", "النتيجه", "الجواب", "الاجابه", "=", "equals", "equal", "is",
     )
 
-    fun extractBestMatch(hypotheses: List<String>, expectedAnswer: Int? = null): Int? {
+    fun extractBestMatch(hypotheses: List<String>, expectedAnswer: Int? = null): Int? =
+        extractBestMatch(hypotheses, setOfNotNull(expectedAnswer))
+
+    fun extractBestMatch(hypotheses: List<String>, expectedAnswers: Set<Int>): Int? {
         val parsed = hypotheses.mapNotNull { parse(it) }
         if (parsed.isEmpty()) return null
-        if (expectedAnswer != null && expectedAnswer in parsed) {
-            return expectedAnswer
+        if (expectedAnswers.isNotEmpty()) {
+            parsed.firstOrNull { it in expectedAnswers }?.let { return it }
         }
         return parsed.first()
+    }
+
+    /**
+     * Prevents premature partial-result triggers when a partial spoken prefix
+     * (e.g., "أربعة" / 4 or "twenty" / 20) could still continue into another
+     * currently expected compound answer (e.g., 24).
+     */
+    fun isAmbiguousPartialPrefix(candidate: Int, expectedAnswers: Set<Int>): Boolean {
+        if (expectedAnswers.size <= 1) return false
+        val candidateStr = candidate.toString()
+        val isDigitPrefix = expectedAnswers.any { it != candidate && it.toString().startsWith(candidateStr) }
+        if (isDigitPrefix) return true
+        return when {
+            candidate in 1..9 -> expectedAnswers.any {
+                it != candidate && it > 10 && (it % 10 == candidate)
+            }
+            candidate in 20..90 && candidate % 10 == 0 ->
+                expectedAnswers.any { it != candidate && it in (candidate + 1)..(candidate + 9) }
+            candidate == 100 -> expectedAnswers.any { it in 101..144 }
+            else -> false
+        }
     }
 
     fun parse(rawInput: String): Int? {
@@ -151,8 +175,8 @@ object SpokenNumberParser {
                 '٩', '۹' -> '9'
                 'أ', 'إ', 'آ' -> 'ا'
                 'ى' -> 'ي'
-                'ة' -> 'ة'
-                '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652' -> null
+                'ة' -> 'ه'
+                '\u0640', '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652', '\u0670' -> null
                 '-', ',', '،', '.' -> ' '
                 else -> ch
             }

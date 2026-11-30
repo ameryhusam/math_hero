@@ -9,14 +9,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -49,6 +54,8 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -82,21 +90,28 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.data.PythagorasRepository
+import com.example.domain.formatMultiplicationEquation
 import com.example.domain.toArabicDigits
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.BalloonGameUiState
 import com.example.ui.BalloonItem
 import com.example.ui.PopEffect
+import com.example.ui.WrongBalloonFeedback
 import com.example.ui.components.MathHeroMascot
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrimsonError
@@ -121,19 +136,27 @@ fun BalloonGameScreen(
     state: BalloonGameUiState,
     arabicNumeralsEnabled: Boolean,
     onVoiceAnswer: (Int) -> Unit,
+    onUpdateBalloonCount: (Int) -> Unit,
     onFinishEarly: () -> Unit,
     onExit: () -> Unit,
     onNavigateToResult: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     val voiceManager = remember(context) { VoiceAnswerManager(context) }
     val voiceState by voiceManager.voiceState.collectAsState()
     val voiceLang by voiceManager.language.collectAsState()
     var permissionDenied by remember { mutableStateOf(false) }
+    var userPausedMic by remember { mutableStateOf(false) }
+    var showBalloonCountMenu by remember { mutableStateOf(false) }
 
     val toneGenerator = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 85) }.getOrNull()
+    }
+
+    val expectedAnswers = remember(state.balloons) {
+        state.balloons.map { it.question.answer }.toSet()
     }
 
     DisposableEffect(Unit) {
@@ -143,11 +166,12 @@ fun BalloonGameScreen(
         }
     }
 
-    // The spoken result is matched against every currently visible balloon in the ViewModel.
+    // The spoken result is matched against every currently visible balloon in the ViewModel
+    // AND passed to VoiceAnswerManager for instant partial-result detection.
     val startVoiceLoop = remember(voiceManager, onVoiceAnswer) {
-        {
+        { targets: Set<Int> ->
             voiceManager.startListening(
-                expectedAnswer = null,
+                expectedAnswers = targets,
                 continuous = true,
             ) { spoken, _ ->
                 onVoiceAnswer(spoken)
@@ -160,13 +184,14 @@ fun BalloonGameScreen(
     ) { granted ->
         if (granted) {
             permissionDenied = false
-            startVoiceLoop()
+            userPausedMic = false
+            startVoiceLoop(expectedAnswers)
         } else {
             permissionDenied = true
         }
     }
 
-    // Auto-start voice-only listening immediately when entering Balloon Pop
+    // Auto-start continuous voice listening immediately when entering Balloon Pop
     LaunchedEffect(Unit) {
         if (!state.isFinished) {
             val hasPerm = ContextCompat.checkSelfPermission(
@@ -175,22 +200,53 @@ fun BalloonGameScreen(
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPerm) {
                 permissionDenied = false
-                startVoiceLoop()
+                startVoiceLoop(expectedAnswers)
             } else {
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }
 
-    // Pop haptic + acoustic feedback on every balloon pop / miss
+    // Keep VoiceAnswerManager synced with every visible balloon's answer for instant partial matching
+    LaunchedEffect(expectedAnswers, state.isFinished) {
+        if (!state.isFinished) {
+            voiceManager.updateExpectedAnswers(expectedAnswers)
+        }
+    }
+
+    // Auto-pause on ON_PAUSE and auto-resume continuous voice on ON_RESUME
+    DisposableEffect(lifecycleOwner, state.isFinished, userPausedMic) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> voiceManager.stopListening()
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!state.isFinished && !userPausedMic) {
+                        val hasPerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            permissionDenied = false
+                            startVoiceLoop(expectedAnswers)
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Pop haptic + acoustic feedback on every balloon pop / wrong spoken answer
     LaunchedEffect(state.lastPopEffect?.id) {
         val effect = state.lastPopEffect ?: return@LaunchedEffect
         if (effect.isCorrect) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
+            runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 110) }
         } else {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_NACK, 120) }
+            runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_NACK, 130) }
         }
     }
 
@@ -201,15 +257,13 @@ fun BalloonGameScreen(
         }
     }
 
-    LaunchedEffect(state.activeBalloon?.id) {
-        if (!state.isFinished) {
-            voiceManager.updateExpectedAnswer(null)
-        }
-    }
-
     BackHandler {
         voiceManager.stopListening()
         onExit()
+    }
+
+    val displayDigits: (String) -> String = { s ->
+        if (arabicNumeralsEnabled) toArabicDigits(s) else s
     }
 
     val totalAnswered = state.correctCount + state.wrongCount
@@ -274,17 +328,17 @@ fun BalloonGameScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "✓ ${state.correctCount}",
+                                text = "✓ ${displayDigits(state.correctCount.toString())}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color(0xFF6EE7B7),
                             )
                             Text(
-                                text = "✗ ${state.wrongCount}",
+                                text = "✗ ${displayDigits(state.wrongCount.toString())}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color(0xFFFCA5A5),
                             )
                             Text(
-                                text = "دقة $accuracyPct%",
+                                text = "دقة ${displayDigits(accuracyPct.toString())}%",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                             )
@@ -312,7 +366,7 @@ fun BalloonGameScreen(
                             Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerColor, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "${state.remainingSeconds}ث",
+                                text = "${displayDigits(state.remainingSeconds.toString())}ث",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = timerColor,
                             )
@@ -320,13 +374,16 @@ fun BalloonGameScreen(
                     }
                 }
 
-                // Streak & XP Row
+                // Streak, XP & Quick Balloon-Count Selector Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.22f),
                             shape = RoundedCornerShape(10.dp),
@@ -339,6 +396,60 @@ fun BalloonGameScreen(
                                 Text("+${state.sessionXp} XP", style = MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
+
+                        Box {
+                            Surface(
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clickable { showBalloonCountMenu = true }
+                                    .testTag("balloon_count_quick_chip"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "🎈 ×${displayDigits(state.maxVisibleBalloons.toString())}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Icon(
+                                        Icons.Rounded.ArrowDropDown,
+                                        contentDescription = "تغيير عدد البالونات",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showBalloonCountMenu,
+                                onDismissRequest = { showBalloonCountMenu = false },
+                            ) {
+                                (PythagorasRepository.MIN_BALLOON_MAX_COUNT..
+                                    PythagorasRepository.MAX_BALLOON_MAX_COUNT).forEach { count ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (count == 1) {
+                                                    "بالونة واحدة (${displayDigits("1")})"
+                                                } else {
+                                                    "${displayDigits(count.toString())} بالونات دفعة واحدة"
+                                                },
+                                                fontWeight = if (count == state.maxVisibleBalloons) FontWeight.Bold else FontWeight.Normal,
+                                            )
+                                        },
+                                        onClick = {
+                                            onUpdateBalloonCount(count)
+                                            showBalloonCountMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
                         if (state.streak >= 2) {
                             Surface(
                                 color = EmeraldFast.copy(alpha = 0.85f),
@@ -349,7 +460,7 @@ fun BalloonGameScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                    Text("تتابع ×${state.streak}", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                    Text("تتابع ×${displayDigits(state.streak.toString())}", style = MaterialTheme.typography.labelMedium, color = Color.White)
                                 }
                             }
                         }
@@ -368,81 +479,97 @@ fun BalloonGameScreen(
                     }
                 }
 
-                // Sky Balloon Canvas Area
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF1E3A8A).copy(alpha = 0.35f),
-                                    Color(0xFF93C5FD).copy(alpha = 0.25f),
+                // Sky Balloon Canvas Area (LTR coordinates so Compose offsets match Canvas pixels)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF1E3A8A).copy(alpha = 0.38f),
+                                        Color(0xFF93C5FD).copy(alpha = 0.25f),
+                                    )
                                 )
                             )
-                        )
-                        .testTag("balloon_sky_arena"),
-                ) {
-                    val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-                    val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
-                    val balloonWidthDp = 112.dp
-                    val balloonHeightDp = 136.dp
-                    val balloonWidthPx = with(LocalDensity.current) { balloonWidthDp.toPx() }
-                    val balloonHeightPx = with(LocalDensity.current) { balloonHeightDp.toPx() }
+                            .testTag("balloon_sky_arena"),
+                    ) {
+                        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+                        val (balloonWidthDp, balloonHeightDp, equationFontSize) = when {
+                            state.maxVisibleBalloons >= 5 -> Triple(76.dp, 102.dp, 16.sp)
+                            state.maxVisibleBalloons == 4 -> Triple(88.dp, 114.dp, 18.sp)
+                            else -> Triple(108.dp, 132.dp, 22.sp)
+                        }
+                        val balloonWidthPx = with(LocalDensity.current) { balloonWidthDp.toPx() }
+                        val balloonHeightPx = with(LocalDensity.current) { balloonHeightDp.toPx() }
 
-                    val activeId = state.activeBalloon?.id
+                        val activeId = state.activeBalloon?.id
 
-                    state.balloons.forEach { balloon ->
-                        val isFocused = balloon.id == activeId
-                        val xPx = (balloon.xFraction * widthPx - balloonWidthPx / 2f)
-                            .coerceIn(8f, (widthPx - balloonWidthPx - 8f).coerceAtLeast(8f))
-                        val yPx = ((1f - balloon.yProgress) * (heightPx - balloonHeightPx))
-                            .coerceIn(0f, (heightPx - balloonHeightPx).coerceAtLeast(0f))
+                        state.balloons.forEach { balloon ->
+                            val isFocused = balloon.id == activeId
+                            val swayPx = sin(balloon.yProgress * 10f + balloon.id) * 6f
+                            val xPx = (balloon.xFraction * widthPx - balloonWidthPx / 2f + swayPx)
+                                .coerceIn(6f, (widthPx - balloonWidthPx - 6f).coerceAtLeast(6f))
+                            val yPx = ((1f - balloon.yProgress) * (heightPx - balloonHeightPx))
+                                .coerceIn(0f, (heightPx - balloonHeightPx).coerceAtLeast(0f))
 
-                        BalloonNode(
-                            balloon = balloon,
-                            isFocused = isFocused,
-                            arabicNumerals = arabicNumeralsEnabled,
-                            modifier = Modifier
-                                .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
-                                .size(balloonWidthDp, balloonHeightDp),
-                        )
-                    }
+                            val wrongForThisBalloon = state.lastWrongFeedback?.takeIf { it.balloonId == balloon.id }
 
-                    state.lastPopEffect?.let { effect ->
-                        val ex = (effect.xFraction * widthPx).coerceIn(52f, widthPx - 52f)
-                        val ey = ((1f - effect.yProgress) * (heightPx - balloonHeightPx) + balloonHeightPx / 2f)
-                            .coerceIn(52f, heightPx - 52f)
-                        PopBurstOverlay(
-                            effect = effect,
-                            centerX = ex,
-                            centerY = ey,
-                        )
-                    }
+                            BalloonNode(
+                                balloon = balloon,
+                                isFocused = isFocused,
+                                isUrgent = balloon.yProgress > 0.72f,
+                                wrongFeedback = wrongForThisBalloon,
+                                arabicNumerals = arabicNumeralsEnabled,
+                                fontSize = equationFontSize,
+                                modifier = Modifier
+                                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                                    .size(balloonWidthDp, balloonHeightDp),
+                            )
+                        }
 
-                    if (state.isFinished && state.result != null) {
-                        Surface(
-                            color = Color.White.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(2.dp, ChampionshipGold),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(16.dp)
-                                .testTag("balloon_finished_fallback_card"),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text("انتهت جولة البالونات!", style = MaterialTheme.typography.titleLarge, color = RoyalSapphire)
-                                Text(
-                                    text = "الصحيح: ${state.result.correctCount} • الدقة: ${state.result.accuracyPercent}%",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Button(onClick = onNavigateToResult) {
-                                    Text("عرض النتيجة الكاملة")
+                        // Render all recent pop explosions concurrently so rapid consecutive hits never cut off
+                        state.activePopEffects.filter { it.isCorrect }.forEach { effect ->
+                            val ex = (effect.xFraction * widthPx).coerceIn(56f, (widthPx - 56f).coerceAtLeast(56f))
+                            val ey = ((1f - effect.yProgress) * (heightPx - balloonHeightPx) + balloonHeightPx * 0.38f)
+                                .coerceIn(56f, (heightPx - 56f).coerceAtLeast(56f))
+                            PopBurstOverlay(
+                                effect = effect,
+                                arabicNumerals = arabicNumeralsEnabled,
+                                centerX = ex,
+                                centerY = ey,
+                                arenaWidthPx = widthPx,
+                            )
+                        }
+
+                        if (state.isFinished && state.result != null) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.96f),
+                                    shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(2.dp, ChampionshipGold),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(16.dp)
+                                        .testTag("balloon_finished_fallback_card"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text("انتهت جولة البالونات!", style = MaterialTheme.typography.titleLarge, color = RoyalSapphire)
+                                        Text(
+                                            text = "الصحيح: ${displayDigits(state.result.correctCount.toString())} • الدقة: ${displayDigits(state.result.accuracyPercent.toString())}%",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                        Button(onClick = onNavigateToResult) {
+                                            Text("عرض النتيجة الكاملة")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -468,18 +595,19 @@ fun BalloonGameScreen(
                     }
                 }
 
-                // Voice-Only Control Dock (No typing, no multiple-choice selection)
+                // Voice-Only Control Dock (Continuous Voice + Live Heard Number Confirmation)
                 VoiceOnlyBalloonDock(
-                    activeEquation = if (state.balloons.isNotEmpty()) {
-                        "انطق ناتج أي بالونة ظاهرة"
-                    } else {
-                        null
-                    },
+                    visibleBalloonCount = state.balloons.size,
+                    arabicNumerals = arabicNumeralsEnabled,
                     voiceState = voiceState,
+                    lastPopEffect = state.lastPopEffect,
+                    lastWrongFeedback = state.lastWrongFeedback,
                     languageLabel = voiceLang.label,
                     permissionDenied = permissionDenied,
+                    userPausedMic = userPausedMic,
                     onToggleMic = {
                         if (voiceState is VoiceUiState.Listening) {
+                            userPausedMic = true
                             voiceManager.stopListening()
                         } else {
                             val hasPerm = ContextCompat.checkSelfPermission(
@@ -488,7 +616,8 @@ fun BalloonGameScreen(
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasPerm) {
                                 permissionDenied = false
-                                startVoiceLoop()
+                                userPausedMic = false
+                                startVoiceLoop(expectedAnswers)
                             } else {
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
@@ -504,21 +633,30 @@ fun BalloonGameScreen(
 
 @Composable
 private fun VoiceOnlyBalloonDock(
-    activeEquation: String?,
+    visibleBalloonCount: Int,
+    arabicNumerals: Boolean,
     voiceState: VoiceUiState,
+    lastPopEffect: PopEffect?,
+    lastWrongFeedback: WrongBalloonFeedback?,
     languageLabel: String,
     permissionDenied: Boolean,
+    userPausedMic: Boolean,
     onToggleMic: () -> Unit,
     onToggleLanguage: () -> Unit,
     onRequestPermission: () -> Unit,
 ) {
-    val isListening = voiceState is VoiceUiState.Listening
+    val displayDigits: (String) -> String = { s ->
+        if (arabicNumerals) toArabicDigits(s) else s
+    }
+    val isListening = voiceState is VoiceUiState.Listening ||
+        voiceState is VoiceUiState.Recognized ||
+        (!userPausedMic && voiceState is VoiceUiState.Error)
     val pulseTransition = rememberInfiniteTransition(label = "mic_pulse")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = if (isListening) 1.14f else 1.0f,
+        targetValue = if (voiceState is VoiceUiState.Listening) 1.14f else 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650),
+            animation = tween(durationMillis = 550),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "pulse_scale",
@@ -529,7 +667,12 @@ private fun VoiceOnlyBalloonDock(
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(
             width = 2.dp,
-            color = if (isListening) EmeraldFast else RoyalSapphire,
+            color = when {
+                voiceState is VoiceUiState.Recognized -> EmeraldFast
+                lastWrongFeedback != null && lastPopEffect?.isCorrect == false -> CrimsonError
+                isListening -> EmeraldFast
+                else -> RoyalSapphire
+            },
         ),
         shadowElevation = 6.dp,
         modifier = Modifier
@@ -537,36 +680,51 @@ private fun VoiceOnlyBalloonDock(
             .testTag("balloon_voice_dock"),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (activeEquation != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(
-                        text = activeEquation,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = RoyalSapphire,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.testTag("balloon_active_question"),
-                    )
-                } else {
-                    Text(
-                        text = "استعد للبالونة التالية…",
+                        text = if (visibleBalloonCount > 0) {
+                            "انطق ناتج أي بالونة"
+                        } else {
+                            "استعد للبالونة التالية…"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = RoyalSapphire,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.testTag("balloon_active_question"),
                     )
+                    if (!userPausedMic && !permissionDenied && voiceState !is VoiceUiState.Unavailable) {
+                        Surface(
+                            color = EmeraldFast.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = "استماع مستمر",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldFast,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
 
                 OutlinedButton(
                     onClick = onToggleLanguage,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier
-                        .height(36.dp)
+                        .height(34.dp)
                         .testTag("balloon_voice_lang_toggle"),
                 ) {
                     Text(languageLabel, style = MaterialTheme.typography.labelLarge)
@@ -581,7 +739,7 @@ private fun VoiceOnlyBalloonDock(
                 IconButton(
                     onClick = onToggleMic,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(54.dp)
                         .scale(pulseScale)
                         .clip(CircleShape)
                         .background(if (isListening) EmeraldFast else RoyalSapphire)
@@ -595,32 +753,42 @@ private fun VoiceOnlyBalloonDock(
                         },
                         contentDescription = "تحدث لتفجير البالونة",
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when {
-                            permissionDenied -> "يرجى منح إذن الميكروفون لتفجير البالونات بالصوت"
-                            voiceState is VoiceUiState.Listening -> {
-                                val heard = voiceState.partialText
-                                if (heard.isNotBlank()) "سمعت: «$heard»" else "🎙️ انطق الناتج بصوت واضح لتفجير البالونة…"
+                    val partialNum = (voiceState as? VoiceUiState.Listening)?.parsedNumber
+                    val (statusText, statusColor) = when {
+                        permissionDenied ->
+                            "يرجى منح إذن الميكروفون لتفجير البالونات بالصوت" to CrimsonError
+                        voiceState is VoiceUiState.Recognized ->
+                            "💥 صحيح! سمعت ${displayDigits(voiceState.number.toString())} — انفجرت البالونة!" to EmeraldFast
+                        voiceState is VoiceUiState.Listening -> {
+                            val heard = voiceState.partialText
+                            when {
+                                partialNum != null ->
+                                    "🎙️ سمعت: ${displayDigits(partialNum.toString())} («$heard»)" to RoyalSapphire
+                                heard.isNotBlank() ->
+                                    "🎙️ سمعت: «$heard»" to EmeraldFast
+                                lastPopEffect?.isCorrect == false && lastWrongFeedback != null ->
+                                    "✗ سمعت ${displayDigits(lastWrongFeedback.spokenNumber.toString())} — ليست إجابة ظاهرة" to CrimsonError
+                                else ->
+                                    "🎙️ الميكروفون جاهز باستمرار — انطق الناتج فوراً…" to EmeraldFast
                             }
-                            voiceState is VoiceUiState.Recognized -> "💥 رائع! سمعت ${voiceState.number}"
-                            voiceState is VoiceUiState.Unavailable -> voiceState.message
-                            voiceState is VoiceUiState.Error -> voiceState.message
-                            else -> "اضغط الميكروفون وانطق ناتج الضرب"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = when {
-                            permissionDenied || voiceState is VoiceUiState.Error || voiceState is VoiceUiState.Unavailable -> CrimsonError
-                            isListening -> EmeraldFast
-                            else -> Color(0xFF1E293B)
-                        },
+                        }
+                        voiceState is VoiceUiState.Unavailable -> voiceState.message to CrimsonError
+                        voiceState is VoiceUiState.Error -> voiceState.message to DelayAmber
+                        else -> "اضغط الميكروفون لتفعيل الاستجابة الصوتية المستمرة" to Color(0xFF1E293B)
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
                     )
                     Text(
-                        text = "تعتمد هذه اللعبة على النطق الصوتي فقط وتزداد سرعتها مع ارتفاع دقتك",
+                        text = "تنفجر البالونة فور نطق الناتج الصحيح دون أي تأخير",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF64748B),
                     )
@@ -650,13 +818,51 @@ private fun VoiceOnlyBalloonDock(
 private fun BalloonNode(
     balloon: BalloonItem,
     isFocused: Boolean,
+    isUrgent: Boolean,
+    wrongFeedback: WrongBalloonFeedback?,
     arabicNumerals: Boolean,
+    fontSize: TextUnit,
     modifier: Modifier = Modifier,
 ) {
     val baseColor = balloonPalette[balloon.colorIndex % balloonPalette.size]
+    val displayDigits: (String) -> String = { s ->
+        if (arabicNumerals) toArabicDigits(s) else s
+    }
+
+    // Spawn pop-in scale animation
+    val spawnScale = remember(balloon.id) { Animatable(0.65f) }
+    LaunchedEffect(balloon.id) {
+        spawnScale.animateTo(1f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+    }
+
+    // Wrong spoken number shake + flash animation directly on the balloon
+    val shakeOffset = remember(wrongFeedback?.id) { Animatable(0f) }
+    val wrongOverlayAlpha = remember(wrongFeedback?.id) { Animatable(0f) }
+    LaunchedEffect(wrongFeedback?.id) {
+        if (wrongFeedback != null) {
+            wrongOverlayAlpha.snapTo(1f)
+            shakeOffset.snapTo(0f)
+            shakeOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 420
+                    -14f at 70
+                    14f at 140
+                    -10f at 210
+                    10f at 280
+                    -5f at 350
+                },
+            )
+            wrongOverlayAlpha.animateTo(0f, animationSpec = tween(700))
+        }
+    }
+
+    val isShowingWrong = wrongFeedback != null && wrongOverlayAlpha.value > 0.05f
 
     Box(
-        modifier = modifier,
+        modifier = modifier
+            .offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
+            .scale(spawnScale.value),
         contentAlignment = Alignment.TopCenter,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -675,6 +881,15 @@ private fun BalloonNode(
                 style = Stroke(width = 3f),
             )
 
+            // Balloon knot
+            val knotPath = Path().apply {
+                moveTo(w * 0.44f, ovalHeight)
+                lineTo(w * 0.56f, ovalHeight)
+                lineTo(w * 0.50f, ovalHeight + 8f)
+                close()
+            }
+            drawPath(path = knotPath, color = baseColor)
+
             // Balloon body
             drawOval(
                 brush = Brush.radialGradient(
@@ -685,18 +900,34 @@ private fun BalloonNode(
                 size = androidx.compose.ui.geometry.Size(w, ovalHeight),
             )
 
-            // Highlight ring if currently focused target
-            if (isFocused) {
-                drawOval(
-                    color = ChampionshipGold,
-                    size = androidx.compose.ui.geometry.Size(w, ovalHeight),
-                    style = Stroke(width = 6f),
-                )
+            // Highlight / Urgency / Wrong feedback ring directly on balloon
+            when {
+                isShowingWrong -> {
+                    drawOval(
+                        color = CrimsonError.copy(alpha = wrongOverlayAlpha.value),
+                        size = androidx.compose.ui.geometry.Size(w, ovalHeight),
+                        style = Stroke(width = 8f),
+                    )
+                }
+                isUrgent -> {
+                    drawOval(
+                        color = Color(0xFFFCA5A5),
+                        size = androidx.compose.ui.geometry.Size(w, ovalHeight),
+                        style = Stroke(width = 7f),
+                    )
+                }
+                isFocused -> {
+                    drawOval(
+                        color = ChampionshipGold,
+                        size = androidx.compose.ui.geometry.Size(w, ovalHeight),
+                        style = Stroke(width = 5f),
+                    )
+                }
             }
 
             // Gloss shine
             drawOval(
-                color = Color.White.copy(alpha = 0.32f),
+                color = Color.White.copy(alpha = 0.34f),
                 topLeft = Offset(w * 0.2f, ovalHeight * 0.14f),
                 size = androidx.compose.ui.geometry.Size(w * 0.22f, ovalHeight * 0.28f),
             )
@@ -705,29 +936,50 @@ private fun BalloonNode(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(100.dp),
+                .fillMaxHeight(0.76f),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = if (arabicNumerals) toArabicDigits(balloon.question.a.toString()) else balloon.question.a.toString(),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, textDirection = TextDirection.Ltr),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text("×", style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp), color = Color.White, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        text = if (arabicNumerals) toArabicDigits(balloon.question.b.toString()) else balloon.question.b.toString(),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, textDirection = TextDirection.Ltr),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
+            Text(
+                text = formatMultiplicationEquation(
+                    balloon.question.a,
+                    balloon.question.b,
+                    result = null,
+                    arabicNumeralsEnabled = arabicNumerals,
+                    showEquals = false,
+                ),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = fontSize,
+                    textDirection = TextDirection.Rtl,
+                ),
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+            )
+        }
+
+        // Heard wrong-number badge directly on the balloon
+        if (isShowingWrong && wrongFeedback != null) {
+            Surface(
+                color = CrimsonError,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.5.dp, Color.White),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+                    .alpha(wrongOverlayAlpha.value)
+                    .testTag("balloon_wrong_badge_${balloon.id}"),
+            ) {
+                Text(
+                    text = "✗ ${displayDigits(wrongFeedback.spokenNumber.toString())}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
         }
     }
@@ -736,54 +988,107 @@ private fun BalloonNode(
 @Composable
 private fun PopBurstOverlay(
     effect: PopEffect,
+    arabicNumerals: Boolean,
     centerX: Float,
     centerY: Float,
+    arenaWidthPx: Float,
 ) {
     val progress = remember(effect.id) { Animatable(0f) }
     LaunchedEffect(effect.id) {
         progress.snapTo(0f)
-        progress.animateTo(1f, animationSpec = tween(durationMillis = 520))
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 680))
+    }
+
+    val displayDigits: (String) -> String = { s ->
+        if (arabicNumerals) toArabicDigits(s) else s
     }
 
     val p = progress.value
     if (p < 0.99f) {
+        val balloonColor = balloonPalette[effect.colorIndex % balloonPalette.size]
         val primaryBurst = if (effect.isCorrect) ChampionshipGold else CrimsonError
         val secondaryBurst = if (effect.isCorrect) EmeraldFast else DelayAmber
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val radius = 26f + p * 105f
+                val radius = 28f + p * 125f
                 val alpha = (1f - p).coerceIn(0f, 1f)
-                for (i in 0 until 12) {
-                    val angle = (i * 30.0) * Math.PI / 180.0
-                    val dist = radius * if (i % 2 == 0) 1.0f else 0.72f
+
+                // Central flash
+                if (p < 0.35f) {
+                    val flashAlpha = ((0.35f - p) / 0.35f) * 0.7f
+                    drawCircle(
+                        color = Color.White.copy(alpha = flashAlpha),
+                        radius = 36f + p * 70f,
+                        center = Offset(centerX, centerY),
+                    )
+                }
+
+                // 16 exploding confetti particles
+                for (i in 0 until 16) {
+                    val angle = (i * 22.5) * Math.PI / 180.0
+                    val dist = radius * when (i % 3) {
+                        0 -> 1.05f
+                        1 -> 0.78f
+                        else -> 0.56f
+                    }
                     val px = centerX + (cos(angle) * dist).toFloat()
                     val py = centerY + (sin(angle) * dist).toFloat()
+                    val particleColor = when (i % 3) {
+                        0 -> primaryBurst
+                        1 -> secondaryBurst
+                        else -> balloonColor
+                    }
                     drawCircle(
-                        color = (if (i % 2 == 0) primaryBurst else secondaryBurst).copy(alpha = alpha),
-                        radius = (11f - p * 4f).coerceAtLeast(3f),
+                        color = particleColor.copy(alpha = alpha),
+                        radius = (13f - p * 6f).coerceAtLeast(3f),
                         center = Offset(px, py),
                     )
                 }
+
+                // Double shockwave rings
                 drawCircle(
-                    color = primaryBurst.copy(alpha = alpha * 0.75f),
-                    radius = radius * 0.75f,
+                    color = primaryBurst.copy(alpha = alpha * 0.85f),
+                    radius = radius * 0.82f,
                     center = Offset(centerX, centerY),
-                    style = Stroke(width = 6f),
+                    style = Stroke(width = (8f * alpha).coerceAtLeast(2f)),
+                )
+                drawCircle(
+                    color = balloonColor.copy(alpha = alpha * 0.65f),
+                    radius = radius * 0.54f,
+                    center = Offset(centerX, centerY),
+                    style = Stroke(width = (5f * alpha).coerceAtLeast(1.5f)),
                 )
             }
-            val labelOffsetX = with(LocalDensity.current) { centerX.roundToInt() - 56 }
-            val labelOffsetY = with(LocalDensity.current) { (centerY - p * 52f).roundToInt() - 28 }
-            Surface(
-                color = if (effect.isCorrect) EmeraldFast else CrimsonError,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.offset { IntOffset(labelOffsetX, labelOffsetY) },
-            ) {
-                Text(
-                    text = effect.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
+
+            val badgeHalfWidthPx = with(LocalDensity.current) { 64.dp.toPx() }
+            val maxBadgeLeftPx = (arenaWidthPx - badgeHalfWidthPx * 2f - 8f).coerceAtLeast(8f)
+            val labelOffsetX = (centerX - badgeHalfWidthPx).coerceIn(8f, maxBadgeLeftPx).roundToInt()
+            val labelOffsetY = (centerY - p * 64f - 28f).coerceAtLeast(8f).roundToInt()
+            val badgeScale = if (p < 0.2f) 0.7f + (p / 0.2f) * 0.45f else 1.15f - ((p - 0.2f) * 0.15f)
+            val badgeText = if (effect.recognizedAnswer != null) {
+                "✓ ${displayDigits(effect.recognizedAnswer.toString())} • +${displayDigits(effect.xpGain.toString())} XP 💥"
+            } else {
+                effect.label
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Surface(
+                    color = if (effect.isCorrect) EmeraldFast else CrimsonError,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.5.dp, ChampionshipGold),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .offset { IntOffset(labelOffsetX, labelOffsetY) }
+                        .scale(badgeScale)
+                        .alpha((1.15f - p).coerceIn(0f, 1f)),
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
     }
