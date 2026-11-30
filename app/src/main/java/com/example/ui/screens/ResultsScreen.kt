@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +62,7 @@ import com.example.R
 import com.example.domain.AchievementBadge
 import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
+import com.example.domain.formatMultiplicationEquation
 import com.example.domain.ReadinessReport
 import com.example.domain.SessionResult
 import com.example.ui.components.MathHeroMascot
@@ -82,6 +84,7 @@ fun ResultsScreen(
     readinessReport: ReadinessReport,
     history: List<SessionResult>,
     passThresholdPercent: Int,
+    arabicNumeralsEnabled: Boolean,
     onSelectHistoryItem: (SessionResult) -> Unit,
     onTrainDelayedPatterns: () -> Unit,
     onRetryMode: (GameMode) -> Unit,
@@ -238,13 +241,20 @@ fun ResultsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                            Text(
-                                                text = "${fact.a} × ${fact.b} = ${fact.a * fact.b}",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
+                                        Text(
+                                            text = formatMultiplicationEquation(
+                                                fact.a,
+                                                fact.b,
+                                                result = if (arabicNumeralsEnabled) {
+                                                    com.example.domain.toArabicDigits((fact.a * fact.b).toString())
+                                                } else {
+                                                    (fact.a * fact.b).toString()
+                                                },
+                                                arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                            ),
+                                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                         Text(
                                             text = String.format(
                                                 Locale.US,
