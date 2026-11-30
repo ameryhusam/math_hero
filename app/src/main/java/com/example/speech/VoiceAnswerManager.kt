@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -46,6 +48,8 @@ class VoiceAnswerManager(
     private var speechStartedAtMs = 0L
     private var speechEndedAtMs = 0L
     private var firstPartialLogged = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var busyRetry: Runnable? = null
 
     private val _voiceState = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
     val voiceState: StateFlow<VoiceUiState> = _voiceState.asStateFlow()
@@ -150,6 +154,8 @@ class VoiceAnswerManager(
     }
 
     private fun cancelCurrentRecognition() {
+        busyRetry?.let(mainHandler::removeCallbacks)
+        busyRetry = null
         runCatching { recognizer?.cancel() }
     }
 
@@ -200,8 +206,16 @@ class VoiceAnswerManager(
                     error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
                 if (continuousMode && isRecoverable) {
                     if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                        // Avoid a tight restart loop while the provider still reports BUSY.
+                        // A short bounded retry avoids a tight loop while the service releases
+                        // its previous command after a cancellation/session transition.
                         cancelCurrentRecognition()
+                        val retry = Runnable {
+                            if (sessionGuard.isCurrent(sessionId) && continuousMode) {
+                                launchSpeechRecognizerIntent(sessionId)
+                            }
+                        }
+                        busyRetry = retry
+                        mainHandler.postDelayed(retry, BUSY_RETRY_DELAY_MS)
                     } else {
                         launchSpeechRecognizerIntent(sessionId)
                     }
@@ -212,7 +226,12 @@ class VoiceAnswerManager(
                 if (!isActive()) return
                 val now = SystemClock.elapsedRealtime()
                 val afterSpeechMs = if (speechEndedAtMs > 0L) now - speechEndedAtMs else -1L
-                logDebug("final_result_ms=${now - listenStartedAtMs} provider_after_speech_ms=$afterSpeechMs")
+                val captureMs = if (speechStartedAtMs > 0L && speechEndedAtMs >= speechStartedAtMs) {
+                    speechEndedAtMs - speechStartedAtMs
+                } else {
+                    -1L
+                }
+                logDebug("final_result_ms=${now - listenStartedAtMs} speech_capture_ms=$captureMs provider_after_speech_ms=$afterSpeechMs")
 
                 val matches = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -265,5 +284,6 @@ class VoiceAnswerManager(
 
     private companion object {
         const val TAG = "VoiceAnswerManager"
+        const val BUSY_RETRY_DELAY_MS = 180L
     }
 }
