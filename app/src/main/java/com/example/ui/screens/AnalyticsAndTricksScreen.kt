@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import com.example.R
 import com.example.domain.MemoryTricksEngine
 import com.example.domain.PatternStatus
 import com.example.domain.canonicalFactKey
+import com.example.domain.formatMultiplicationEquation
 import com.example.ui.HomeUiState
 import com.example.ui.components.TableMasteryVisualizationCard
 import com.example.ui.theme.ChampionshipGold
@@ -316,13 +318,20 @@ fun AnalyticsAndTricksScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Text(
-                                        text = "$selectedTable × $b = ${selectedTable * b}",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+                                Text(
+                                    text = formatMultiplicationEquation(
+                                        selectedTable,
+                                        b,
+                                        result = if (state.arabicNumeralsEnabled) {
+                                            com.example.domain.toArabicDigits((selectedTable * b).toString())
+                                        } else {
+                                            (selectedTable * b).toString()
+                                        },
+                                        arabicNumeralsEnabled = state.arabicNumeralsEnabled,
+                                    ),
+                                    style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Ltr),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                                 Surface(
                                     color = accent.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(8.dp),
