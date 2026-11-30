@@ -523,7 +523,7 @@ fun WrittenGameScreen(
                                     text = if (fb.isCorrect) {
                                         String.format(
                                             Locale.US,
-                                            "✓ %s×%s = %s (%.1f ث • %s)",
+                                            "✓ \\u2066%s × %s = %s\\u2069 (%.1f ث • %s)",
                                             displayDigits(fb.question.a.toString()),
                                             displayDigits(fb.question.b.toString()),
                                             displayDigits(fb.question.answer.toString()),
@@ -531,7 +531,7 @@ fun WrittenGameScreen(
                                             fb.speedTier.arabicLabel,
                                         )
                                     } else {
-                                        "✗ ${displayDigits(fb.question.a.toString())}×${displayDigits(fb.question.b.toString())} — إجابة غير صحيحة"
+                                        "✗ \\u2066${displayDigits(fb.question.a.toString())} × ${displayDigits(fb.question.b.toString())}\\u2069 — إجابة غير صحيحة"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = bgColor,
