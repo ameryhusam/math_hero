@@ -142,7 +142,7 @@ fun WrittenGameScreen(
 
     val useContinuousVoice = state.mode.isOralFirstTrack || continuousVoiceEnabled
     // Written practice always shows the full 10-question page; oral-first tracks remain one-at-a-time.
-    val showTenPerPageSheet = !state.mode.isOralFirstTrack && pageQuestions.isNotEmpty()
+    val showTenPerPageSheet = !state.mode.isOralFirstTrack && state.pageQuestions.isNotEmpty()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -547,10 +547,10 @@ fun WrittenGameScreen(
                     if (showTenPerPageSheet) {
                         // 10 QUESTIONS PER PAGE FAST SHEET (2x5 colorful grid)
                         TenQuestionsSheet(
-                            pageQuestions = pageQuestions,
-                            pageAttempts = pageAttempts,
-                            activeSlotInPage = activeSlotInPage,
-                            currentInput = currentInput,
+                            pageQuestions = state.pageQuestions,
+                            pageAttempts = state.pageAttempts,
+                            activeSlotInPage = state.activeSlotInPage,
+                            currentInput = state.currentInput,
                             pageNumber = state.pageNumber,
                             arabicNumeralsEnabled = arabicNumeralsEnabled,
                             onSelectSlot = onSelectSlotInPage,
@@ -620,7 +620,7 @@ fun WrittenGameScreen(
                                                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
                                                 ) {
                                                     Text(
-                                                        text = if (currentInput.isEmpty()) "؟" else displayDigits(currentInput),
+                                                        text = if (state.currentInput.isEmpty()) "؟" else displayDigits(state.currentInput),
                                                         style = MaterialTheme.typography.displayLarge.copy(
                                                             fontSize = 42.sp,
                                                             textDirection = TextDirection.Ltr,
@@ -703,7 +703,7 @@ fun WrittenGameScreen(
                         onClearClick = onClearClick,
                         onBackspaceClick = onBackspaceClick,
                         onSubmitClick = onSubmitClick,
-                        submitEnabled = currentInput.isNotEmpty(),
+                        submitEnabled = state.currentInput.isNotEmpty(),
                     )
                 }
             }
