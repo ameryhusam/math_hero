@@ -72,6 +72,22 @@ class PythagorasDomainTest {
 
 
     @Test
+    fun `written practice generates a full page of ten distinct questions`() {
+        val engine = AdaptiveQuestionEngine(Random(23))
+        val page = engine.generatePage(
+            size = 10,
+            mode = GameMode.PRACTICE,
+            statsByKey = emptyMap(),
+            delayThresholdMs = 3500L,
+            excludeTableOne = true,
+        )
+
+        assertEquals(10, page.size)
+        assertEquals(10, page.map { it.key }.toSet().size)
+        assertTrue(page.all { it.a in 2..12 && it.b in 2..12 })
+    }
+
+    @Test
     fun `all generated questions stay strictly within 1 to 12 tables`() {
         val engine = AdaptiveQuestionEngine(Random(42))
         var prev = engine.nextQuestion(GameMode.STAGE_1, emptyMap(), 3500L)
