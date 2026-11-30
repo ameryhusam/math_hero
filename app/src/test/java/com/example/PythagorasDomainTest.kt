@@ -134,6 +134,9 @@ class PythagorasDomainTest {
 
     @Test
     fun `spoken number parser handles Arabic, English, numerals, and full equations`() {
+        // A short partial hypothesis can change when the student continues speaking.
+        assertEquals(5, SpokenNumberParser.parse("خمسة"))
+        assertEquals(25, SpokenNumberParser.parse("خمسة وعشرون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسين"))
         assertEquals(72, SpokenNumberParser.parse("اثنين وسبعين"))
