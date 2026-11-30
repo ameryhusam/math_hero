@@ -595,9 +595,8 @@ fun WrittenGameScreen(
                                             }
                                         }
 
-                                        // Keep arithmetic token order exactly as written: a × b = answer.
-                                        // LTR here controls only equation placement; the surrounding screen remains RTL.
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        // Arabic reading order: a on the right, then ×, b, =, and the answer slot on the left.
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -815,7 +814,7 @@ private fun TenQuestionsSheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
