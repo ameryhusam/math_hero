@@ -50,6 +50,7 @@ class VoiceAnswerManager(
     private var firstPartialLogged = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var busyRetry: Runnable? = null
+    private var busyRetryCount = 0
 
     private val _voiceState = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
     val voiceState: StateFlow<VoiceUiState> = _voiceState.asStateFlow()
@@ -88,6 +89,7 @@ class VoiceAnswerManager(
         currentExpectedAnswer = expectedAnswer
         onNumberMatched = onMatch
         continuousMode = continuous
+        busyRetryCount = 0
         activeSessionId = sessionGuard.begin()
 
         // Reuse the recognizer between questions. Invalidate the previous generation first,
@@ -171,6 +173,7 @@ class VoiceAnswerManager(
 
             override fun onReadyForSpeech(params: Bundle?) {
                 if (!isActive()) return
+                busyRetryCount = 0
                 _voiceState.value = VoiceUiState.Listening()
             }
 
@@ -209,13 +212,24 @@ class VoiceAnswerManager(
                         // A short bounded retry avoids a tight loop while the service releases
                         // its previous command after a cancellation/session transition.
                         cancelCurrentRecognition()
-                        val retry = Runnable {
-                            if (sessionGuard.isCurrent(sessionId) && continuousMode) {
-                                launchSpeechRecognizerIntent(sessionId)
+                        if (busyRetryCount < MAX_BUSY_RETRIES) {
+                            busyRetryCount += 1
+                            val retry = Runnable {
+                                if (sessionGuard.isCurrent(sessionId) && continuousMode) {
+                                    launchSpeechRecognizerIntent(sessionId)
+                                }
                             }
+                            busyRetry = retry
+                            mainHandler.postDelayed(
+                                retry,
+                                BUSY_RETRY_DELAY_MS * busyRetryCount,
+                            )
+                        } else {
+                            continuousMode = false
+                            _voiceState.value = VoiceUiState.Error(
+                                "خدمة التعرف الصوتي مشغولة. اضغط الميكروفون لإعادة المحاولة."
+                            )
                         }
-                        busyRetry = retry
-                        mainHandler.postDelayed(retry, BUSY_RETRY_DELAY_MS)
                     } else {
                         launchSpeechRecognizerIntent(sessionId)
                     }
@@ -285,5 +299,6 @@ class VoiceAnswerManager(
     private companion object {
         const val TAG = "VoiceAnswerManager"
         const val BUSY_RETRY_DELAY_MS = 180L
+        const val MAX_BUSY_RETRIES = 3
     }
 }
