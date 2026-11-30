@@ -79,7 +79,6 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.AppUserMode
 import com.example.domain.toArabicDigits
-import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
@@ -450,22 +449,30 @@ fun OralChallengeScreen(
                                 )
                             }
 
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                val shownAnswer = "؟"
-                                Text(
-                                    text = formatMultiplicationEquation(
-                                        state.currentTable,
-                                        state.currentMultiplier,
-                                        result = shownAnswer,
-                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
-                                    ),
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 42.sp,
-                                        textDirection = TextDirection.Ltr,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.testTag("oral_equation_text"),
-                                )
+                                ) {
+                                    Text(
+                                        text = if (arabicNumeralsEnabled) toArabicDigits(state.currentTable.toString()) else state.currentTable.toString(),
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, textDirection = TextDirection.Ltr),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text("×", style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp))
+                                    Text(
+                                        text = if (arabicNumeralsEnabled) toArabicDigits(state.currentMultiplier.toString()) else state.currentMultiplier.toString(),
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, textDirection = TextDirection.Ltr),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text("=", style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp))
+                                    Text(
+                                        text = "؟",
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
 
                             state.lastSpokenFeedback?.let { fb ->
