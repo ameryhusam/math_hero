@@ -62,6 +62,7 @@ import com.example.domain.MemoryTricksEngine
 import com.example.domain.PatternStatus
 import com.example.domain.canonicalFactKey
 import com.example.domain.formatMultiplicationEquation
+import com.example.domain.toArabicDigits
 import com.example.ui.HomeUiState
 import com.example.ui.components.TableMasteryVisualizationCard
 import com.example.ui.theme.ChampionshipGold
@@ -323,7 +324,7 @@ fun AnalyticsAndTricksScreen(
                                         selectedTable,
                                         b,
                                         result = if (state.arabicNumeralsEnabled) {
-                                            com.example.domain.toArabicDigits((selectedTable * b).toString())
+                                            toArabicDigits((selectedTable * b).toString())
                                         } else {
                                             (selectedTable * b).toString()
                                         },
