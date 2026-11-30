@@ -71,7 +71,6 @@ fun SettingsScreen(
     onUpdateArabicNumerals: (Boolean) -> Unit,
     onUpdateContinuousVoice: (Boolean) -> Unit,
     onUpdateExcludeTableOne: (Boolean) -> Unit,
-    onUpdateTenPerPage: (Boolean) -> Unit,
     onUpdateStageConfig: (Int, Int, Int) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -326,12 +325,10 @@ fun SettingsScreen(
                                 )
                             }
 
-                            SettingsSwitchRow(
-                                title = "عرض 10 مسائل في كل صفحة",
-                                subtitle = "يعرض ورقة من 10 مسائل معاً لتوفير وقت الانتقال وحل الاختبار بسرعة",
-                                checked = state.tenPerPageEnabled,
-                                testTag = "switch_ten_per_page",
-                                onCheckedChange = onUpdateTenPerPage,
+                            Text(
+                                text = "يعرض التدريب الكتابي 10 مسائل في كل صفحة لتقليل التنقل ومساعدة الطالب على رؤية التمرين كاملاً.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
 
                             HorizontalDivider()
