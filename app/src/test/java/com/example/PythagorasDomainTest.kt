@@ -57,6 +57,19 @@ class PythagorasDomainTest {
         )
     }
 
+    @Test
+    fun `ten-question sheet equation keeps Arabic operands in left to right order`() {
+        assertEquals(
+            "\u2066٤ × ٥ =\u2069",
+            formatMultiplicationEquation(
+                a = 4,
+                b = 5,
+                result = null,
+                arabicNumeralsEnabled = true,
+            ),
+        )
+    }
+
 
     @Test
     fun `all generated questions stay strictly within 1 to 12 tables`() {
