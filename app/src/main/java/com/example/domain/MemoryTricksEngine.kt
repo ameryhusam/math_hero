@@ -18,8 +18,8 @@ object MemoryTricksEngine {
         if (small == 7 && large == 8) {
             return MemoryTrick(
                 title = "سرّ الأرقام المتتالية (5-6-7-8)",
-                explanation = "تذكّر العد التصاعدي: 5، 6، 7، 8! الناتج 56 يساوي 7 × 8.",
-                visualStep = "56 = 7 × 8  |  أو: (5 × 8 = 40) + (2 × 8 = 16) = 56",
+                explanation = "تذكّر العد التصاعدي: 5، 6، 7، 8! الناتج 7 × 8 يساوي 56.",
+                visualStep = "7 × 8 = 56  |  أو: (5 × 8 = 40) + (2 × 8 = 16) = 56",
                 tipBadge = "حيلة ذهبية ⭐",
             )
         }
