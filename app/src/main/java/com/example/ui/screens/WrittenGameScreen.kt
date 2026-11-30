@@ -92,6 +92,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.MemoryTricksEngine
+import com.example.domain.MultiplicationQuestion
+import com.example.domain.SessionAttempt
 import com.example.domain.SpeedTier
 import com.example.domain.toArabicDigits
 import com.example.domain.formatMultiplicationEquation
@@ -119,7 +121,6 @@ fun WrittenGameScreen(
     delayThresholdMs: Long,
     arabicNumeralsEnabled: Boolean,
     continuousVoiceEnabled: Boolean,
-    tenPerPageEnabled: Boolean,
     onDigitClick: (Char) -> Unit,
     onBackspaceClick: () -> Unit,
     onClearClick: () -> Unit,
@@ -140,7 +141,8 @@ fun WrittenGameScreen(
     var permissionRationaleVisible by remember { mutableStateOf(false) }
 
     val useContinuousVoice = state.mode.isOralFirstTrack || continuousVoiceEnabled
-    val showTenPerPageSheet = tenPerPageEnabled && !state.mode.isOralFirstTrack && state.pageQuestions.isNotEmpty()
+    // Written practice always shows the full 10-question page; oral-first tracks remain one-at-a-time.
+    val showTenPerPageSheet = !state.mode.isOralFirstTrack && pageQuestions.isNotEmpty()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -545,7 +547,11 @@ fun WrittenGameScreen(
                     if (showTenPerPageSheet) {
                         // 10 QUESTIONS PER PAGE FAST SHEET (2x5 colorful grid)
                         TenQuestionsSheet(
-                            state = state,
+                            pageQuestions = pageQuestions,
+                            pageAttempts = pageAttempts,
+                            activeSlotInPage = activeSlotInPage,
+                            currentInput = currentInput,
+                            pageNumber = state.pageNumber,
                             arabicNumeralsEnabled = arabicNumeralsEnabled,
                             onSelectSlot = onSelectSlotInPage,
                             modifier = Modifier.weight(1f),
@@ -614,7 +620,7 @@ fun WrittenGameScreen(
                                                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
                                                 ) {
                                                     Text(
-                                                        text = if (state.currentInput.isEmpty()) "؟" else displayDigits(state.currentInput),
+                                                        text = if (currentInput.isEmpty()) "؟" else displayDigits(currentInput),
                                                         style = MaterialTheme.typography.displayLarge.copy(
                                                             fontSize = 42.sp,
                                                             textDirection = TextDirection.Ltr,
@@ -697,7 +703,7 @@ fun WrittenGameScreen(
                         onClearClick = onClearClick,
                         onBackspaceClick = onBackspaceClick,
                         onSubmitClick = onSubmitClick,
-                        submitEnabled = state.currentInput.isNotEmpty(),
+                        submitEnabled = currentInput.isNotEmpty(),
                     )
                 }
             }
@@ -707,7 +713,11 @@ fun WrittenGameScreen(
 
 @Composable
 private fun TenQuestionsSheet(
-    state: WrittenGameUiState,
+    pageQuestions: List<MultiplicationQuestion>,
+    pageAttempts: Map<Int, SessionAttempt>,
+    activeSlotInPage: Int,
+    currentInput: String,
+    pageNumber: Int,
     arabicNumeralsEnabled: Boolean,
     onSelectSlot: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -737,7 +747,7 @@ private fun TenQuestionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "ورقة الصفحة ${display(state.pageNumber.toString())} (${display(state.pageQuestions.size.toString())} مسائل)",
+                    text = "ورقة الصفحة ${display(pageNumber.toString())} (${display(pageQuestions.size.toString())} مسائل)",
                     style = MaterialTheme.typography.labelLarge,
                     color = RoyalSapphire,
                 )
@@ -749,14 +759,14 @@ private fun TenQuestionsSheet(
             }
 
             // 5 rows × 2 columns = 10 questions at once
-            val rows = (0 until state.pageQuestions.size step 2).toList()
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                rows.forEach { rowStart ->
+                repeat((pageQuestions.size + 1) / 2) { rowIndex ->
+                    val rowStart = rowIndex * 2
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -765,10 +775,10 @@ private fun TenQuestionsSheet(
                     ) {
                         for (col in 0..1) {
                             val slotIndex = rowStart + col
-                            if (slotIndex < state.pageQuestions.size) {
-                                val q = state.pageQuestions[slotIndex]
-                                val attempt = state.pageAttempts[slotIndex]
-                                val isActive = slotIndex == state.activeSlotInPage && attempt == null
+                            if (slotIndex < pageQuestions.size) {
+                                val q = pageQuestions[slotIndex]
+                                val attempt = pageAttempts[slotIndex]
+                                val isActive = slotIndex == activeSlotInPage && attempt == null
                                 val bgColor by animateColorAsState(
                                     targetValue = when {
                                         attempt != null && attempt.isCorrect -> EmeraldFast.copy(alpha = 0.14f)
@@ -812,16 +822,22 @@ private fun TenQuestionsSheet(
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    text = "${display(q.a.toString())}×${display(q.b.toString())}=",
+                                                    text = formatMultiplicationEquation(
+                                                        q.a,
+                                                        q.b,
+                                                        result = null,
+                                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
+                                                    ),
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.ExtraBold,
                                                         fontSize = 17.sp,
+                                                        textDirection = TextDirection.Ltr,
                                                     ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 val ansText = when {
                                                     attempt != null -> display((attempt.userAnswer ?: 0).toString())
-                                                    isActive && state.currentInput.isNotEmpty() -> display(state.currentInput)
+                                                    isActive && currentInput.isNotEmpty() -> display(currentInput)
                                                     isActive -> "؟"
                                                     else -> "__"
                                                 }
