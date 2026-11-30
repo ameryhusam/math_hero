@@ -354,7 +354,6 @@ private fun PythagorasNavHost(
                 delayThresholdMs = homeState.delayThresholdMs,
                 arabicNumeralsEnabled = homeState.arabicNumeralsEnabled,
                 continuousVoiceEnabled = homeState.continuousVoiceEnabled,
-                tenPerPageEnabled = homeState.tenPerPageEnabled,
                 onDigitClick = viewModel::appendDigit,
                 onBackspaceClick = viewModel::backspaceDigit,
                 onClearClick = viewModel::clearDigits,
@@ -445,6 +444,7 @@ private fun PythagorasNavHost(
                 readinessReport = homeState.readinessReport,
                 history = homeState.sessionResults,
                 passThresholdPercent = homeState.passThresholdPercent,
+                arabicNumeralsEnabled = homeState.arabicNumeralsEnabled,
                 onSelectHistoryItem = viewModel::selectHistoryResult,
                 onTrainDelayedPatterns = {
                     viewModel.startWrittenGame(
@@ -500,7 +500,6 @@ private fun PythagorasNavHost(
                 onUpdateArabicNumerals = viewModel::updateArabicNumeralsEnabled,
                 onUpdateContinuousVoice = viewModel::updateContinuousVoiceEnabled,
                 onUpdateExcludeTableOne = viewModel::updateExcludeTableOneInTraining,
-                onUpdateTenPerPage = viewModel::updateTenPerPageEnabled,
                 onUpdateStageConfig = viewModel::updateStageConfig,
                 onBack = {
                     navController.popBackStack()

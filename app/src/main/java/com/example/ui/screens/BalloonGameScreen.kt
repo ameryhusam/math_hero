@@ -91,7 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
-import com.example.domain.formatMultiplicationEquation
+import com.example.domain.toArabicDigits
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.BalloonGameUiState
@@ -708,23 +708,27 @@ private fun BalloonNode(
                 .height(100.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = formatMultiplicationEquation(
-                    balloon.question.a,
-                    balloon.question.b,
-                    result = null,
-                    arabicNumeralsEnabled = arabicNumerals,
-                    showEquals = false,
-                ),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 23.sp,
-                    textDirection = TextDirection.Ltr,
-                ),
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (arabicNumerals) toArabicDigits(balloon.question.a.toString()) else balloon.question.a.toString(),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, textDirection = TextDirection.Ltr),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text("×", style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp), color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = if (arabicNumerals) toArabicDigits(balloon.question.b.toString()) else balloon.question.b.toString(),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, textDirection = TextDirection.Ltr),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
         }
     }
 }

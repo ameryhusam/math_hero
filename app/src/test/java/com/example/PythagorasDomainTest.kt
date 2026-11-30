@@ -57,6 +57,35 @@ class PythagorasDomainTest {
         )
     }
 
+    @Test
+    fun `ten-question sheet equation keeps Arabic operands in left to right order`() {
+        assertEquals(
+            "\u2066٤ × ٥ =\u2069",
+            formatMultiplicationEquation(
+                a = 4,
+                b = 5,
+                result = null,
+                arabicNumeralsEnabled = true,
+            ),
+        )
+    }
+
+
+    @Test
+    fun `written practice generates a full page of ten distinct questions`() {
+        val engine = AdaptiveQuestionEngine(Random(23))
+        val page = engine.generatePage(
+            size = 10,
+            mode = GameMode.PRACTICE,
+            statsByKey = emptyMap(),
+            delayThresholdMs = 3500L,
+            excludeTableOne = true,
+        )
+
+        assertEquals(10, page.size)
+        assertEquals(10, page.map { it.key }.toSet().size)
+        assertTrue(page.all { it.a in 2..12 && it.b in 2..12 })
+    }
 
     @Test
     fun `all generated questions stay strictly within 1 to 12 tables`() {
@@ -134,6 +163,9 @@ class PythagorasDomainTest {
 
     @Test
     fun `spoken number parser handles Arabic, English, numerals, and full equations`() {
+        // A short partial hypothesis can change when the student continues speaking.
+        assertEquals(5, SpokenNumberParser.parse("خمسة"))
+        assertEquals(25, SpokenNumberParser.parse("خمسة وعشرون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسون"))
         assertEquals(56, SpokenNumberParser.parse("ستة وخمسين"))
         assertEquals(72, SpokenNumberParser.parse("اثنين وسبعين"))

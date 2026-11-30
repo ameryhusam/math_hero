@@ -79,7 +79,6 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.domain.AppUserMode
 import com.example.domain.toArabicDigits
-import com.example.domain.formatMultiplicationEquation
 import com.example.speech.VoiceAnswerManager
 import com.example.speech.VoiceUiState
 import com.example.ui.OralGameUiState
@@ -120,10 +119,9 @@ fun OralChallengeScreen(
         }
     }
 
-    // Bind each recognition session to the currently displayed fact. Restarting
-    // on fact changes prevents a pending utterance from being attributed to the
-    // next question after a manual answer.
-    LaunchedEffect(state.currentTable, state.currentMultiplier, state.isRunning, state.isFinished) {
+    // Keep one continuous recognizer session for the full oral round. Restarting
+    // the recognizer for every fact adds avoidable startup latency.
+    LaunchedEffect(state.isRunning, state.isFinished) {
         if (state.isRunning && !state.isFinished) {
             // Do not bias recognition with the expected answer; evaluate the spoken number itself.
             voiceManager.updateExpectedAnswer(null)
@@ -452,21 +450,29 @@ fun OralChallengeScreen(
                             }
 
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                val shownAnswer = "؟"
-                                Text(
-                                    text = formatMultiplicationEquation(
-                                        state.currentTable,
-                                        state.currentMultiplier,
-                                        result = shownAnswer,
-                                        arabicNumeralsEnabled = arabicNumeralsEnabled,
-                                    ),
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 42.sp,
-                                        textDirection = TextDirection.Ltr,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.testTag("oral_equation_text"),
-                                )
+                                ) {
+                                    Text(
+                                        text = if (arabicNumeralsEnabled) toArabicDigits(state.currentTable.toString()) else state.currentTable.toString(),
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, textDirection = TextDirection.Ltr),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text("×", style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp))
+                                    Text(
+                                        text = if (arabicNumeralsEnabled) toArabicDigits(state.currentMultiplier.toString()) else state.currentMultiplier.toString(),
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, textDirection = TextDirection.Ltr),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text("=", style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp))
+                                    Text(
+                                        text = "؟",
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
 
                             state.lastSpokenFeedback?.let { fb ->
@@ -548,6 +554,11 @@ fun OralChallengeScreen(
                             onClick = {
                                 voiceManager.cancel()
                                 onTeacherMarkWrong()
+                                if (state.isRunning && !state.isFinished) {
+                                    voiceManager.startListening(expectedAnswer = null, continuous = true) { spoken, _ ->
+                                        onVoiceAnswer(spoken)
+                                    }
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

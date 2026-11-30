@@ -1210,7 +1210,7 @@ class PythagorasViewModel @JvmOverloads constructor(
                     )
                 )
                 val trick = MemoryTricksEngine.getTrick(b.question.a, b.question.b)
-                newTrickHint = "${b.question.a}×${b.question.b} — راجع: ${trick.title}"
+                newTrickHint = "\u2066${b.question.a} × ${b.question.b}\u2069 — راجع: ${trick.title}"
             }
             newWrong += escaped.size
             newMissed += escaped.size
@@ -1344,7 +1344,7 @@ class PythagorasViewModel @JvmOverloads constructor(
                         isCorrect = false,
                         label = "سمعت $answer — حاول مجدداً!",
                     ),
-                    lastTrickHint = "${target.question.a}×${target.question.b} — تذكّر: ${trick.title}",
+                    lastTrickHint = "\u2066${target.question.a} × ${target.question.b}\u2069 — تذكّر: ${trick.title}",
                     attempts = updatedAttempts,
                 )
             }
