@@ -120,10 +120,9 @@ fun OralChallengeScreen(
         }
     }
 
-    // Bind each recognition session to the currently displayed fact. Restarting
-    // on fact changes prevents a pending utterance from being attributed to the
-    // next question after a manual answer.
-    LaunchedEffect(state.currentTable, state.currentMultiplier, state.isRunning, state.isFinished) {
+    // Keep one continuous recognizer session for the full oral round. Restarting
+    // the recognizer for every fact adds avoidable startup latency.
+    LaunchedEffect(state.isRunning, state.isFinished) {
         if (state.isRunning && !state.isFinished) {
             // Do not bias recognition with the expected answer; evaluate the spoken number itself.
             voiceManager.updateExpectedAnswer(null)
@@ -548,6 +547,11 @@ fun OralChallengeScreen(
                             onClick = {
                                 voiceManager.cancel()
                                 onTeacherMarkWrong()
+                                if (state.isRunning && !state.isFinished) {
+                                    voiceManager.startListening(expectedAnswer = null, continuous = true) { spoken, _ ->
+                                        onVoiceAnswer(spoken)
+                                    }
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
