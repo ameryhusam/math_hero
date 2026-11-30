@@ -63,6 +63,7 @@ import com.example.domain.AchievementBadge
 import com.example.domain.GameMode
 import com.example.domain.MemoryTricksEngine
 import com.example.domain.formatMultiplicationEquation
+import com.example.domain.toArabicDigits
 import com.example.domain.ReadinessReport
 import com.example.domain.SessionResult
 import com.example.ui.components.MathHeroMascot
@@ -246,7 +247,7 @@ fun ResultsScreen(
                                                 fact.a,
                                                 fact.b,
                                                 result = if (arabicNumeralsEnabled) {
-                                                    com.example.domain.toArabicDigits((fact.a * fact.b).toString())
+                                                    toArabicDigits((fact.a * fact.b).toString())
                                                 } else {
                                                     (fact.a * fact.b).toString()
                                                 },
